@@ -16,7 +16,7 @@ Project site: https://pei-elevate.github.io/elevate-site/
 | --- | --- |
 | `app/frontend/` | Web interface (React, TypeScript, Vite). It started as the clickable prototype from [`elevate-mockups`](https://github.com/pei-elevate/elevate-mockups) and is being turned into the MVP frontend. See its [README](app/frontend/README.md). |
 | `app/mydoc-fake/` | Stands in for the CMA's MyDoc, where inspection requests come from, until Elevate can reach the real one. See its [README](app/mydoc-fake/README.md). |
-| `app/backend/` | API (FastAPI, SQLAlchemy, Alembic). One package per area in `api/`: `accounts`, `elevators`, `permits`, `inspections`, `notices` and `mydoc`. |
+| `app/backend/` | API (FastAPI, SQLAlchemy, Alembic). One package per area in `api/`: `accounts`, `elevators`, `permits`, `inspections`, `notices` and `mydoc` and `reminders`. |
 | `docs/` | Architecture, the data model (`database/schema.dbml`, open it in [dbdiagram.io](https://dbdiagram.io)) and plans. |
 | `infra/` | Configuration of the infrastructure services, such as the Nginx reverse proxy. |
 | `compose.yml` | Every service of the platform, for development. |
@@ -46,9 +46,20 @@ Every variable has a development default, so it also starts without a `.env`. Th
 | http://localhost/api/health | Backend health check |
 | http://localhost/api/docs | API documentation (Swagger) |
 | http://localhost:8001/docs | Fake MyDoc: create an inspection request with `POST /registos` |
+| http://localhost:8025 | Mailpit: the emails the backend sends (only from this computer) |
 | `localhost:5432` | PostgreSQL |
 
 The frontend and the backend reload when you save a file. The backend applies the database migrations (`alembic upgrade head`) when it starts.
+
+### Reminders of the inspection deadline
+
+The backend runs a job every day at 09:00 (Lisbon, `INSPECTION_REMINDER_CRON`) that reminds the owner by email, and in the app, 60 and 30 days before the deadline of an elevator's last approved inspection. An hourly job tries again the emails that failed, for 3 days. The emails go to Mailpit, at http://localhost:8025. To run the job by hand, for example for the demo, optionally as if it were another day:
+
+```sh
+docker compose exec backend python -m api.reminders 2026-11-28
+```
+
+After `python -m api.seed`, that date creates the 30-day reminder of 01.05.0079. Set `SCHEDULER_ENABLED=false` to turn the jobs off. The plan is in [docs/plans/2026-11-28-inspection-reminders.md](docs/plans/2026-11-28-inspection-reminders.md).
 
 Authentik is not started by default. To start it as well:
 
