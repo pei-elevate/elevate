@@ -115,6 +115,22 @@ def test_the_command_runs_the_job_for_the_given_date(db):
 
     (notice,) = reminders(db)
     assert (notice.due_date, notice.days_before) == (date(2026, 12, 12), 30)
+    assert "daqui a 14 dias" in notice.body
+    # The date only picks the reminders: the notice is created, and its email sent, now.
     assert notice.created_at is not None
-    assert notice.created_at.date() == date(2026, 11, 28)
+    assert notice.created_at.date() == lisbon_today()
     assert len(sender.sent) == 1
+
+
+def test_the_command_does_not_expire_the_emails_still_being_retried(db):
+    elevator = add_elevator(db, "01.05.0079")
+    add_inspection(db, elevator, lisbon_today() + timedelta(days=45))
+    scheduler.daily_job(lambda: nullcontext(db), FakeSender(failing={"dono@ex.pt"}))
+    sender = FakeSender()
+
+    in_ten_days = (lisbon_today() + timedelta(days=10)).isoformat()
+
+    command.main([in_ten_days], lambda: nullcontext(db), sender)
+
+    assert [mail.to for mail in sender.sent] == ["dono@ex.pt"]
+    assert db.scalars(select(NoticeEmail.status)).all() == ["sent"]

@@ -35,8 +35,9 @@ def local_now() -> datetime:
 def daily_job(session_factory: SessionFactory, sender: EmailSender) -> None:
     """Creates the day's reminders and sends their emails."""
     try:
+        now = local_now()
         with session_factory() as db:
-            service.run_daily(db, sender, local_now())
+            service.run_daily(db, sender, now.date(), now)
     except Exception:
         log.exception("Daily inspection reminders failed")
 

@@ -2,13 +2,14 @@
 
     docker compose exec backend python -m api.reminders [YYYY-MM-DD]
 
-With a date, the job runs as if it were that day. Without one, as today in Lisbon.
+With a date, the job creates the reminders as if it were that day. Without one, those of today
+in Lisbon. Either way the notices are created, and the emails sent, now.
 """
 
 import argparse
 import logging
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date
 
 from api.database import SessionLocal
 from api.reminders import service
@@ -27,12 +28,11 @@ def main(
     args = parser.parse_args(argv)
 
     now = local_now()
-    if args.day is not None:
-        now = datetime.combine(args.day, now.time())
+    today = args.day if args.day is not None else now.date()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s - %(message)s")
     with session_factory() as db:
-        service.run_daily(db, sender or SmtpSender.from_settings(), now)
+        service.run_daily(db, sender or SmtpSender.from_settings(), today, now)
 
 
 if __name__ == "__main__":

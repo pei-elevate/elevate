@@ -93,13 +93,14 @@ def send_pending_emails(db: Session, sender: EmailSender, now: datetime) -> None
     db.commit()
 
 
-def run_daily(db: Session, sender: EmailSender, now: datetime) -> None:
-    """The daily job: creates the reminders and sends their emails.
+def run_daily(db: Session, sender: EmailSender, today: date, now: datetime) -> None:
+    """The daily job: creates the reminders the deadlines call for on `today` and sends their
+    emails. `now` is when it runs; it differs from `today` only when run by hand for another day.
 
     The notices are committed before the first email is sent, so a failure while sending
     never loses a reminder: its email stays pending and the hourly job takes over.
     """
-    created = create_reminders(db, now.date(), now)
+    created = create_reminders(db, today, now)
     db.commit()
     log.info("%s inspection reminders created", len(created))
     send_pending_emails(db, sender, now)

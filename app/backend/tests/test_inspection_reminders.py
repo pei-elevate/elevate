@@ -304,7 +304,7 @@ def test_daily_run_creates_the_reminders_and_sends_their_emails_in_one_batch(db,
     add_inspection(db, other, due_in(10))
     sender = FakeSender()
 
-    service.run_daily(db, sender, NOW)
+    service.run_daily(db, sender, TODAY, NOW)
 
     assert len(sender.calls) == 1
     assert [(mail.to, mail.subject) for mail in sender.calls[0]] == [
@@ -319,8 +319,8 @@ def test_daily_run_does_not_send_an_email_twice(db, elevator):
     add_inspection(db, elevator, due_in(45))
     sender = FakeSender()
 
-    service.run_daily(db, sender, NOW)
-    service.run_daily(db, sender, NOW + timedelta(hours=3))
+    service.run_daily(db, sender, TODAY, NOW)
+    service.run_daily(db, sender, TODAY, NOW + timedelta(hours=3))
 
     assert len(sender.sent) == 1
 
@@ -329,7 +329,7 @@ def test_a_failed_email_stays_pending_and_the_notice_is_kept(db, elevator):
     add_inspection(db, elevator, due_in(45))
     sender = FakeSender(failing={"dono@ex.pt"})
 
-    service.run_daily(db, sender, NOW)
+    service.run_daily(db, sender, TODAY, NOW)
 
     assert thresholds(db) == [60]
     (email,) = emails(db)
@@ -339,7 +339,7 @@ def test_a_failed_email_stays_pending_and_the_notice_is_kept(db, elevator):
 
 def test_the_hourly_run_tries_a_pending_email_again(db, elevator):
     add_inspection(db, elevator, due_in(45))
-    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), NOW)
+    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), TODAY, NOW)
     sender = FakeSender()
 
     service.send_pending_emails(db, sender, NOW + timedelta(hours=1))
@@ -356,7 +356,7 @@ def test_one_failing_email_does_not_stop_the_others(db, elevator):
     add_inspection(db, elevator, due_in(45))
     add_inspection(db, other, due_in(45))
 
-    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), NOW)
+    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), TODAY, NOW)
 
     assert {e.to_address: e.status for e in emails(db)} == {
         "dono@ex.pt": "pending",
@@ -366,7 +366,7 @@ def test_one_failing_email_does_not_stop_the_others(db, elevator):
 
 def test_a_pending_email_is_still_tried_just_before_three_days(db, elevator):
     add_inspection(db, elevator, due_in(45))
-    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), NOW)
+    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), TODAY, NOW)
     sender = FakeSender(failing={"dono@ex.pt"})
 
     service.send_pending_emails(db, sender, NOW + timedelta(days=3) - timedelta(minutes=1))
@@ -377,7 +377,7 @@ def test_a_pending_email_is_still_tried_just_before_three_days(db, elevator):
 
 def test_after_three_days_a_pending_email_fails_and_is_logged(db, elevator, caplog):
     add_inspection(db, elevator, due_in(45))
-    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), NOW)
+    service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), TODAY, NOW)
     sender = FakeSender()
 
     with caplog.at_level(logging.ERROR, logger="api.reminders"):
