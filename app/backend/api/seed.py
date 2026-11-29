@@ -35,6 +35,7 @@ from api.inspections.models import (
 )
 from api.notices.models import Notice, NoticeType
 from api.permits.models import Permit
+from api.reminders import message as reminder_message
 
 POSTAL_CODE = "3810-000"
 
@@ -378,19 +379,26 @@ def seed(db: Session) -> None:
     # Notices of the elevators of Condomínio Edifício Ria (notices in the mocks)
     ria = owners["Condomínio Edifício Ria"]
     recipients = f"{ria.name} <{ria.email}>; {elevar.name} <{elevar.email}>"
+    # The deadline reminders go only to the owner, with the text the job writes.
+    owner_only = f"{ria.name} <{ria.email}>"
+
+    def reminder(reference: str, due_date: date, created_at: datetime) -> Notice:
+        """The 60-day reminder of a deadline, as the job writes it."""
+        days_left = (due_date - created_at.date()).days
+        return Notice(
+            type=NoticeType.INSPECTION_DUE,
+            elevator_id=elevators[reference].id,
+            due_date=due_date,
+            days_before=60,
+            subject=reminder_message.SUBJECT,
+            body=reminder_message.notice_body(elevators[reference], due_date, days_left),
+            recipients=owner_only,
+            created_at=created_at,
+        )
+
     db.add_all(
         [
-            Notice(
-                type=NoticeType.INSPECTION_DUE,
-                elevator_id=elevators["01.05.0079"].id,
-                subject="Prazo da inspeção periódica",
-                body=(
-                    "A inspeção periódica do elevador 01.05.0079 deve ser feita nos próximos "
-                    "60 dias. Peça a inspeção à Câmara Municipal de Aveiro."
-                ),
-                recipients=recipients,
-                created_at=datetime(2026, 10, 13, 9, 0),
-            ),
+            reminder("01.05.0079", date(2026, 12, 12), datetime(2026, 10, 13, 9, 0)),
             Notice(
                 type=NoticeType.INSPECTION_REQUIRED,
                 elevator_id=elevators["01.05.0079"].id,
@@ -403,17 +411,7 @@ def seed(db: Session) -> None:
                 recipients=recipients,
                 created_at=datetime(2026, 11, 2, 11, 30),
             ),
-            Notice(
-                type=NoticeType.INSPECTION_DUE,
-                elevator_id=elevators["01.05.0154"].id,
-                subject="Prazo da inspeção periódica",
-                body=(
-                    "A inspeção periódica do elevador 01.05.0154 deve ser feita nos próximos "
-                    "60 dias. Peça a inspeção à Câmara Municipal de Aveiro."
-                ),
-                recipients=recipients,
-                created_at=datetime(2026, 4, 21, 9, 0),
-            ),
+            reminder("01.05.0154", date(2026, 6, 20), datetime(2026, 4, 21, 9, 0)),
         ]
     )
     db.commit()

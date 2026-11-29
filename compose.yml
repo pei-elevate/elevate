@@ -26,6 +26,15 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-elevate}
       POSTGRES_DB: ${POSTGRES_DB:-elevate}
       MYDOC_URL: http://mydoc:8000
+      # Emails (ELEV-63). In production only .env changes: the CMA relay, 587, login and STARTTLS.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-naoresponder@elevate.localhost}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      INSPECTION_REMINDER_CRON: ${INSPECTION_REMINDER_CRON:-0 9 * * *}
     volumes:
       - ./app/backend:/app
       - /app/.venv
@@ -34,6 +43,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   # Stands in for the CMA's MyDoc until Elevate gets the AIRC credential (ELEV-50).
   # Create a request at http://localhost:8001/docs (POST /registos).
@@ -50,6 +61,13 @@ services:
       - ./app/mydoc-fake:/app
       - /app/.venv
       - mydoc-data:/data
+
+  # Fake mail server for development and demos: catches every email the backend sends.
+  # Read them at http://localhost:8025. SMTP (1025) stays inside the compose network.
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
 
   db:
     image: postgres:18.6-alpine
