@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from datetime import date, datetime, timedelta
 from typing import NoReturn
 
+import pytest
 from apscheduler.triggers.cron import CronTrigger
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -42,6 +43,28 @@ def test_the_jobs_never_overlap_or_pile_up():
     jobs = sched.get_jobs()
     assert {job.id for job in jobs} == {scheduler.DAILY_JOB_ID, scheduler.RETRY_JOB_ID}
     assert all(job.max_instances == 1 and job.coalesce for job in jobs)
+
+
+def test_a_late_run_still_happens():
+    """E.g. the server was suspended at 09:00: the job runs when it is back, not the next day."""
+    sched = scheduler.build_scheduler(unused_session, FakeSender(), "0 9 * * *")
+
+    assert all(job.misfire_grace_time is None for job in sched.get_jobs())
+
+
+def test_the_days_of_the_week_are_given_by_name():
+    sched = scheduler.build_scheduler(unused_session, FakeSender(), "0 9 * * mon-fri")
+
+    daily = sched.get_job(scheduler.DAILY_JOB_ID)
+    assert daily is not None
+    fields = {field.name: str(field) for field in daily.trigger.fields}
+    assert fields["day_of_week"] == "mon-fri"
+
+
+def test_numbered_days_of_the_week_are_refused():
+    """APScheduler 3 counts them from Monday = 0, unlike cron: 1-5 would run Tuesday to Saturday."""
+    with pytest.raises(ValueError, match="mon-fri"):
+        scheduler.build_scheduler(unused_session, FakeSender(), "0 9 * * 1-5")
 
 
 def test_the_scheduler_does_not_run_the_jobs_when_it_starts():

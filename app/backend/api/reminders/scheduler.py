@@ -55,9 +55,25 @@ def build_scheduler(
     session_factory: SessionFactory, sender: EmailSender, daily_cron: str
 ) -> BackgroundScheduler:
     """The scheduler with its two jobs, not started. A job never runs twice at the same time,
-    and runs missed meanwhile are folded into one."""
+    and a run that starts late, however late, still runs, with the runs missed meanwhile
+    folded into it.
+
+    The days of the week in daily_cron must be names (mon-fri): APScheduler 3 numbers them from
+    Monday = 0, unlike cron, so a number would run the job on another day than meant.
+    """
+    weekdays = daily_cron.split()[4:]
+    if any(char.isdigit() for field in weekdays for char in field):
+        raise ValueError(
+            f"INSPECTION_REMINDER_CRON {daily_cron!r}: give the days of the week by name, "
+            "e.g. mon-fri, not by number"
+        )
     scheduler = BackgroundScheduler(timezone=LOCAL_TIME)
-    options = {"max_instances": 1, "coalesce": True, "args": [session_factory, sender]}
+    options = {
+        "max_instances": 1,
+        "coalesce": True,
+        "misfire_grace_time": None,
+        "args": [session_factory, sender],
+    }
     scheduler.add_job(
         daily_job,
         CronTrigger.from_crontab(daily_cron, timezone=LOCAL_TIME),
