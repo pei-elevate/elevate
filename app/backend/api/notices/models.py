@@ -14,9 +14,9 @@ class NoticeType(StrEnum):
 
 
 class EmailStatus(StrEnum):
-    PENDING = "pending"  # Por enviar (ou a tentar de novo)
-    SENT = "sent"  # Enviado
-    FAILED = "failed"  # Falhou, sem mais tentativas
+    PENDING = "pending"  # Not sent yet, or being tried again
+    SENT = "sent"
+    FAILED = "failed"  # Failed, no more attempts
 
 
 class Notice(Base):

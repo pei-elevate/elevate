@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     mydoc_poll_seconds: float = 30
     mydoc_timeout_seconds: float = 10
 
-    # Email (api/reminders). The defaults are the Mailpit of compose.yml.
+    # Email (api/reminders). The defaults reach the Mailpit of compose.yml from this computer;
+    # inside Compose, SMTP_HOST is mailpit.
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_user: str | None = None

@@ -63,11 +63,13 @@ services:
       - mydoc-data:/data
 
   # Fake mail server for development and demos: catches every email the backend sends.
-  # Read them at http://localhost:8025. SMTP (1025) stays inside the compose network.
+  # Read them at http://localhost:8025. SMTP is at localhost:1025 too, for a backend run
+  # outside Compose; both only from this computer.
   mailpit:
     image: axllent/mailpit:v1.34.0
     ports:
       - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
   db:
     image: postgres:18.6-alpine
