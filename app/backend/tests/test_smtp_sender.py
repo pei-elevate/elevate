@@ -22,6 +22,7 @@ class FakeSmtpServer(socketserver.ThreadingTCPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), FakeSmtpHandler)
         self.refused: set[str] = set()
+        self.offers_auth = False
         self.connections = 0
         self.messages: list[tuple[str, str, bytes]] = []  # Sender, recipient, content
 
@@ -52,7 +53,10 @@ class FakeSmtpHandler(socketserver.StreamRequestHandler):
                     content.append(line[1:] if line.startswith(b"..") else line)
                 continue
             command = line.decode().upper()
-            if command.startswith(("EHLO", "HELO", "RSET", "NOOP")):
+            if command.startswith("EHLO") and self.smtp.offers_auth:
+                self.reply("250-fake")
+                self.reply("250 AUTH PLAIN")
+            elif command.startswith(("EHLO", "HELO", "RSET", "NOOP")):
                 self.reply("250 ok")
             elif command.startswith("MAIL FROM:"):
                 sender = line.decode()[10:].strip("<> ")
@@ -128,6 +132,29 @@ def test_a_refused_recipient_fails_only_that_mail(smtp_server):
     assert "550" in (errors[1] or "")
     assert errors[2] is None
     assert [r for _, r, _ in smtp_server.messages] == ["a@ex.pt", "c@ex.pt"]
+
+
+def test_a_mail_that_cannot_be_written_fails_only_that_mail(smtp_server):
+    mails = [Mail(to, "Assunto", "Corpo") for to in ("a@ex.pt", "b@ex.pt\nBcc: x@ex.pt", "c@ex.pt")]
+
+    errors = sender_for(smtp_server).send(mails)
+
+    assert errors[0] is None
+    assert "ValueError" in (errors[1] or "")
+    assert errors[2] is None
+    assert [r for _, r, _ in smtp_server.messages] == ["a@ex.pt", "c@ex.pt"]
+
+
+def test_a_password_the_login_cannot_encode_fails_every_mail_without_raising(smtp_server):
+    smtp_server.offers_auth = True
+    sender = SmtpSender(
+        "127.0.0.1", smtp_server.server_address[1], "cma", "palavra-passe-ç", False, "n@ex.pt"
+    )
+
+    errors = sender.send([Mail("a@ex.pt", "s", "b"), Mail("b@ex.pt", "s", "b")])
+
+    assert len(errors) == 2
+    assert all("UnicodeEncodeError" in (error or "") for error in errors)
 
 
 def test_when_the_server_is_down_every_mail_fails_without_raising():

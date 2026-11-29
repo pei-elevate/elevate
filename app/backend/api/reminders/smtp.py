@@ -52,26 +52,29 @@ class SmtpSender:
                     smtp.login(self.user, self.password or "")
                 for mail in mails:
                     errors.append(self._send_one(smtp, mail))
-        except OSError as error:  # SMTPException is an OSError too
-            # The connection failed or dropped: the mails not sent yet fail with it.
+        # SMTPException is an OSError too. The ValueError is a UnicodeEncodeError from logging
+        # in with a password that is not ASCII.
+        except (OSError, ValueError) as error:
+            # The connection or the login failed: the mails not sent yet fail with it.
             reason = f"{type(error).__name__}: {error}"
             errors.extend([reason] * (len(mails) - len(errors)))
         return errors
 
     def _send_one(self, smtp: smtplib.SMTP, mail: Mail) -> str | None:
-        message = EmailMessage()
-        message["From"] = f"{SENDER_NAME} <{self.mail_from}>"
-        message["To"] = mail.to
-        message["Subject"] = mail.subject
-        message["Date"] = formatdate(localtime=True)
-        message["Message-ID"] = make_msgid()
-        message.set_content(mail.body)
         try:
+            message = EmailMessage()
+            message["From"] = f"{SENDER_NAME} <{self.mail_from}>"
+            message["To"] = mail.to
+            message["Subject"] = mail.subject
+            message["Date"] = formatdate(localtime=True)
+            message["Message-ID"] = make_msgid()
+            message.set_content(mail.body)
             smtp.send_message(message)
         except (
             smtplib.SMTPRecipientsRefused,
             smtplib.SMTPSenderRefused,
             smtplib.SMTPDataError,
+            ValueError,  # A header that cannot be written, e.g. an address with a line break
         ) as error:
             return f"{type(error).__name__}: {error}"
         return None
