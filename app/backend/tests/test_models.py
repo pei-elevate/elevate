@@ -43,8 +43,8 @@ def model_enums() -> dict[str, list[str]]:
 
 
 def test_schema_is_parsed():
-    assert len(DBML_TABLES) == 11
-    assert len(DBML_ENUMS) == 11
+    assert len(DBML_TABLES) == 12
+    assert len(DBML_ENUMS) == 12
 
 
 def test_same_tables():
