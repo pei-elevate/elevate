@@ -199,3 +199,10 @@ test('o histórico do elevador sabe de que pedido descarregar', () => {
 
   assert.equal(row.key, 8);
 });
+
+test('a lista das inspeções atribuídas não tem título de lote', async () => {
+  stubApi();
+  await mount('inspecao', '/atribuidas');
+
+  assert.doesNotMatch(document.querySelector('main').textContent, /Lote/);
+});

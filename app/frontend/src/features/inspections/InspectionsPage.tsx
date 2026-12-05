@@ -180,9 +180,7 @@ export function InspectionsPage() {
           />
         </section>
       )}
-      <Panel
-        title={assigned ? 'Lote ORD-2026-07' : maintenance ? 'Pedidos de inspeção' : undefined}
-      >
+      <Panel title={maintenance ? 'Pedidos de inspeção' : undefined}>
         {!maintenance && (
           <div className="filters">
             <Tabs
