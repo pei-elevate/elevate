@@ -48,7 +48,7 @@ class SmtpSender:
         try:
             with smtplib.SMTP(self.host, self.port, timeout=TIMEOUT_SECONDS) as smtp:
                 if self.starttls:
-                    smtp.starttls(context=ssl.create_default_context())
+                    smtp.starttls(context=ssl.create_default_context(ssl.Purpose.SERVER_AUTH))
                 if self.user:
                     smtp.login(self.user, self.password or "")
                 errors.extend(self._send_one(smtp, m) for m in mails)
