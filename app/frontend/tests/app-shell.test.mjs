@@ -119,7 +119,8 @@ test('a ajuda abre numa janela que se fecha no ×', async () => {
   await click(button('Ajuda', $('.sidebar')));
   assert.equal(dialog().open, true);
   assert.match(dialog().textContent, /Ajuda ao protótipo/);
-  assert.match(button('Fechar', $('.form-actions')).textContent, /Fechar/);
+  // Sem nada para confirmar, só há o botão Fechar.
+  assert.equal(dialog().querySelector('.form-actions').textContent, 'Fechar');
 
   await click($('.close-dialog'));
   assert.equal(dialog().open, false);
@@ -154,4 +155,5 @@ test('fechar a janela com Escape limpa-a', async () => {
   await act(async () => dialog().dispatchEvent(new Event('cancel')));
 
   assert.equal(dialog().open, false);
+  assert.equal($('#dialog-title').textContent, '');
 });

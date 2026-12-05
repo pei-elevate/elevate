@@ -183,8 +183,9 @@ class ElevatorOut(ElevatorSummaryOut):
     equipment_type: EquipmentType
     service_date: date
     created_at: datetime | None
-    # The page shows more than the name of each one. Pydantic allows the narrower types; a type
-    # checker refuses them because the fields could be reassigned, which these schemas never are.
+    # The page shows more than the name of each one, so these fields use other schemas than the
+    # parent's CompanyName. Pydantic builds each class's fields on its own, so this works; a type
+    # checker refuses a field whose type changes in a subclass.
     owner: OwnerOut  # pyrefly: ignore[bad-override]
     maintenance_company: ContactOut  # pyrefly: ignore[bad-override]
     inspection_company: ContactOut | None  # pyrefly: ignore[bad-override]
