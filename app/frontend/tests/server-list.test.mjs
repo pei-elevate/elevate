@@ -218,3 +218,21 @@ test('SortHeader indica a ordenação com aria-sort', () => {
   assert.match(header('reference', 'asc'), /aria-sort="none"/);
   assert.match(header(undefined, undefined), /<button[^>]*>.*Validade/);
 });
+
+test('valores com formato errado no URL também são ignorados', async () => {
+  const fetchPage = vi.fn(async () => page());
+  await mount(
+    fetchPage,
+    { allowed: { year: /^\d{4}$/, company: /^\d+$/ } },
+    '/lista?year=abc&company=2',
+  );
+
+  assert.deepEqual(sent(fetchPage), { company: '2', page: '1', size: '10' });
+});
+
+test('uma pesquisa com mais de 100 caracteres segue cortada', async () => {
+  const fetchPage = vi.fn(async () => page());
+  await mount(fetchPage, {}, `/lista?q=${'a'.repeat(150)}`);
+
+  assert.equal(sent(fetchPage).q, 'a'.repeat(100));
+});

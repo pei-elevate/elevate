@@ -32,6 +32,8 @@ const listOptions = {
     status: Object.keys(certificateLabels),
     sort: ['reference', 'valid_until'],
     dir: ['asc', 'desc'],
+    year: /^\d{4}$/,
+    company: /^\d+$/,
   },
 };
 

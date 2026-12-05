@@ -7,6 +7,12 @@ import { PAGE_SIZE } from '@/shared/ui/Pagination';
 /** Tempo sem escrever até a pesquisa seguir para o servidor. */
 export const SEARCH_DELAY = 300;
 
+/** O servidor recusa pesquisas mais longas. */
+export const SEARCH_MAX_LENGTH = 100;
+
+/** Valores válidos de uma chave: uma lista fechada, ou o formato que têm de ter. */
+export type Allowed = readonly string[] | RegExp;
+
 export type FetchPage<T> = (params: ListParams, signal: AbortSignal) => Promise<Page<T>>;
 
 export type ServerListOptions = {
@@ -18,29 +24,31 @@ export type ServerListOptions = {
   inUrl?: boolean;
   size?: number;
   /** Valores válidos por chave; os outros (ex.: colados à mão no URL) são ignorados. */
-  allowed?: Record<string, readonly string[]>;
+  allowed?: Record<string, Allowed>;
 };
 
 /** Os parâmetros do URL que valem: páginas inteiras ≥ 1 e só os valores permitidos. */
 function readParams(
   source: URLSearchParams,
   defaults: ListParams,
-  allowed: Record<string, readonly string[]>,
+  allowed: Record<string, Allowed>,
 ): ListParams {
   const params: ListParams = { ...defaults };
   for (const key of new Set(source.keys())) {
     const raw = source.getAll(key);
     const values = raw.filter(
-      (v) =>
-        v !== '' &&
-        (!allowed[key] || allowed[key].includes(v)) &&
-        (key !== 'page' || /^[1-9]\d*$/.test(v)),
+      (v) => v !== '' && isAllowed(allowed[key], v) && (key !== 'page' || /^[1-9]\d*$/.test(v)),
     );
     if (!values.length) continue;
     params[key] = raw.length > 1 ? values : values[0];
   }
   params.page = typeof params.page === 'string' ? params.page : '1';
   return params;
+}
+
+function isAllowed(rule: Allowed | undefined, value: string) {
+  if (!rule) return true;
+  return rule instanceof RegExp ? rule.test(value) : rule.includes(value);
 }
 
 function clean(params: ListParams): ListParams {
@@ -74,7 +82,12 @@ export function useServerList<T>(fetchPage: FetchPage<T>, options: ServerListOpt
     return () => clearTimeout(timer);
   }, [q, searched]);
 
-  const request = clean({ ...params, q: searched, ...fixed, size: String(size) });
+  const request = clean({
+    ...params,
+    q: searched.slice(0, SEARCH_MAX_LENGTH),
+    ...fixed,
+    size: String(size),
+  });
   const key = toQuery(request);
   const latest = useRef({ request, fetchPage });
   latest.current = { request, fetchPage };
