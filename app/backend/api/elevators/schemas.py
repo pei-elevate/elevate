@@ -166,6 +166,26 @@ def _view_fields(v: ElevatorView) -> dict:
     }
 
 
+class CompanyOptionOut(OrmSchema):
+    id: int
+    name: str
+
+
+class ElevatorFilterOptionsOut(BaseModel):
+    """The values the list's filters can take, among the elevators the user may see."""
+
+    parishes: list[str]
+    maintenance_companies: list[CompanyOptionOut]
+    years: list[int]
+
+
+class ElevatorCountsOut(BaseModel):
+    """How many elevators the user may see, in all and by certificate status."""
+
+    total: int
+    by_status: dict[CertificateStatus, int]
+
+
 class ContactOut(OrmSchema):
     name: str
     email: str | None

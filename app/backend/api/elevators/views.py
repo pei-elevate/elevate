@@ -8,7 +8,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from api.accounts.models import InspectionCompany, User, UserRole
+from api.accounts.models import InspectionCompany, MaintenanceCompany, User, UserRole
 from api.elevators import repository
 from api.elevators.certificate import certificate_status
 from api.elevators.models import CertificateStatus, Elevator, RegistrationStatus
@@ -107,6 +107,35 @@ def sort_elevators(views_: list[ElevatorView], s: SortParams) -> list[ElevatorVi
 
 def _valid_until(v: ElevatorView) -> date | None:
     return v.last_inspection.valid_until if v.last_inspection else None
+
+
+@dataclass(frozen=True)
+class FilterOptions:
+    parishes: list[str]
+    maintenance_companies: list[MaintenanceCompany]
+    years: list[int]
+
+
+def filter_options(views_: list[ElevatorView]) -> FilterOptions:
+    """The values the filters can take among the elevators the user may see: parishes and
+    companies by name, and the years of the latest requests, most recent first."""
+    companies = {v.elevator.maintenance_company_id: v.elevator.maintenance_company for v in views_}
+    return FilterOptions(
+        parishes=sorted({v.elevator.parish for v in views_}),
+        maintenance_companies=sorted(companies.values(), key=lambda c: (c.name, c.id)),
+        years=sorted(
+            {v.latest_request.submitted_at.year for v in views_ if v.latest_request},
+            reverse=True,
+        ),
+    )
+
+
+def count_by_status(views_: list[ElevatorView]) -> dict[CertificateStatus, int]:
+    """How many elevators have each certificate status, with every status present."""
+    counts = dict.fromkeys(CertificateStatus, 0)
+    for v in views_:
+        counts[v.certificate_status] += 1
+    return counts
 
 
 def _views(db: Session, elevators: list[Elevator], today: date) -> list[ElevatorView]:

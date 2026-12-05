@@ -721,3 +721,66 @@ def test_unknown_status_is_422(client: TestClient, world: World):
 def test_owner_only_sees_own_even_when_searching_other_reference(client: TestClient, world: World):
     page = page_of(client.get(URL, params={"q": "0247"}, headers=OWNER_A))
     assert page["total"] == 0 and page["items"] == []
+
+
+# Filter options and counts (ELEV-64)
+
+
+def test_filter_options_only_from_scope(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    add_elevator(db, world, "02.01.0001", parish="Esgueira")
+    add_elevator(
+        db, world, "02.01.0002", parish="Aradas", maintenance_company_id=world.maintenance_b.id
+    )
+    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
+    make_request(db, world.elevators["01.05.0154"], "2026/1", in_force, datetime(2026, 3, 1))
+    make_request(db, world.elevators["01.05.0247"], "2024/1", in_force, datetime(2024, 3, 1))
+
+    response = client.get(f"{URL}/filters", headers=MAINTENANCE_A)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "parishes": ["Esgueira", "Glória e Vera Cruz"],
+        "maintenance_companies": [{"id": world.maintenance_a.id, "name": "Elevar, Lda."}],
+        "years": [2026, 2025],
+    }
+
+    manager = client.get(f"{URL}/filters", headers=MANAGER).json()
+    assert manager["parishes"] == ["Aradas", "Esgueira", "Glória e Vera Cruz"]
+    assert [c["name"] for c in manager["maintenance_companies"]] == [
+        "Ascende, Lda.",
+        "Elevar, Lda.",
+    ]
+    assert manager["years"] == [2026, 2025, 2024]
+
+
+def test_counts_cover_every_status(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    make_inspection(
+        db, world.elevators["01.05.0112"], "2", in_force, date(2025, 1, 1),
+        InspectionResult.FAILED,
+    )  # fmt: skip
+    response = client.get(f"{URL}/counts", headers=MANAGER)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "total": 4,
+        "by_status": {
+            "valid": 0,
+            "due_soon": 0,
+            "overdue": 0,
+            "failed": 1,
+            "not_inspected": 3,
+        },
+    }
+
+
+def test_counts_scoped_for_owner(client: TestClient, world: World):
+    counts = client.get(f"{URL}/counts", headers=OWNER_B).json()
+    assert counts["total"] == 2
+    assert sum(counts["by_status"].values()) == 2
+
+
+@pytest.mark.parametrize("path", ["filters", "counts"])
+def test_options_and_counts_forbidden_for_other_roles(client: TestClient, world: World, path):
+    assert client.get(f"{URL}/{path}", headers={"X-User-Id": "inspection"}).status_code == 403

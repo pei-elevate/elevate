@@ -12,6 +12,8 @@ from api.database import get_db
 from api.elevators import views
 from api.elevators.models import CertificateStatus
 from api.elevators.schemas import (
+    ElevatorCountsOut,
+    ElevatorFilterOptionsOut,
     ElevatorInspectionOut,
     ElevatorNoticeOut,
     ElevatorOut,
@@ -60,6 +62,18 @@ def list_elevators(
         page=paging.page,
         size=paging.size,
     )
+
+
+@router.get("/filters", response_model=ElevatorFilterOptionsOut)
+def filter_options(db: Db, user: Viewer) -> ElevatorFilterOptionsOut:
+    options = views.filter_options(views.list_elevators(db, user, date.today()))
+    return ElevatorFilterOptionsOut.model_validate(options, from_attributes=True)
+
+
+@router.get("/counts", response_model=ElevatorCountsOut)
+def counts(db: Db, user: Viewer) -> ElevatorCountsOut:
+    visible = views.list_elevators(db, user, date.today())
+    return ElevatorCountsOut(total=len(visible), by_status=views.count_by_status(visible))
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)
