@@ -118,12 +118,23 @@ export function scheduleError(error: unknown): string {
   return 'Não foi possível agendar a inspeção. Tente novamente.';
 }
 
+/** Regras do município para o formulário do resultado (`InspectionSettingsOut`). */
+export interface InspectionSettings {
+  /** Dias que o proprietário tem, após uma reprovação, para pedir a reinspeção. */
+  reinspection_request_days: number;
+}
+
+export function fetchInspectionSettings(role: Role) {
+  return api<InspectionSettings>('/inspections/settings', role);
+}
+
 /** Valores do formulário do resultado, com as datas já em AAAA-MM-DD. */
 export type ResultValues = Record<string, string>;
 
 /**
  * Submete o resultado e o PDF de um pedido agendado (`key` é o id da API). Só vão os campos
- * do resultado escolhido: a validade se aprovada, o prazo e as não conformidades se reprovada.
+ * do resultado escolhido: a validade se aprovada, as não conformidades se reprovada. O prazo de
+ * correção não vai: o backend calcula-o a partir da data de realização.
  */
 export function submitResult(role: Role, key: number, values: ResultValues, report: File) {
   const approved = values.result === 'Aprovada';
@@ -131,10 +142,7 @@ export function submitResult(role: Role, key: number, values: ResultValues, repo
   body.append('result', approved ? 'approved' : 'failed');
   body.append('performed_date', values.performed);
   if (approved) body.append('valid_until', values.validUntil);
-  else {
-    body.append('correction_deadline', values.deadline);
-    body.append('nonconformities', values.nonconformities ?? '');
-  }
+  else body.append('nonconformities', values.nonconformities ?? '');
   body.append('report', report);
 
   return api<ApiAssignedRequest>(`/inspections/requests/${key}/result`, role, {

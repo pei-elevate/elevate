@@ -59,8 +59,11 @@ const assigned = [
   apiRequest({ id: 5, process_number: '2026/0377', status: 'awaiting_scheduling' }),
 ];
 
-/** Responde aos atribuídos com `answer()` e ao envio do resultado com `submitted()`. */
-function stubApi(answer = () => assigned, submitted = () => 200) {
+/**
+ * Responde aos atribuídos com `answer()`, ao envio do resultado com `submitted()` e às regras do
+ * município com `days` dias para pedir a reinspeção.
+ */
+function stubApi(answer = () => assigned, submitted = () => 200, days = 30) {
   const fetch = vi.fn(async (url, init = {}) => {
     const json = (status, body) => new Response(JSON.stringify(body), { status });
 
@@ -68,6 +71,8 @@ function stubApi(answer = () => assigned, submitted = () => 200) {
       const status = submitted();
       return status < 300 ? json(status, apiRequest({ status: 'completed' })) : json(status, {});
     }
+    if (String(url) === '/api/inspections/settings')
+      return json(200, { reinspection_request_days: days });
     return assignedResponse(url, answer) ?? json(200, []);
   });
   vi.stubGlobal('fetch', fetch);
@@ -147,7 +152,7 @@ test('submeter envia os dados e o PDF ao pedido certo, em nome da empresa de ins
   await submitResult(
     'inspecao',
     7,
-    { result: 'Aprovada', performed: '2026-11-19', validUntil: '2028-11-19', deadline: '' },
+    { result: 'Aprovada', performed: '2026-11-19', validUntil: '2028-11-19' },
     report,
   );
 
@@ -224,14 +229,13 @@ test('uma inspeção aprovada é gravada na API e volta às atribuídas', async 
   assert.ok(fetch.mock.calls.some(([u]) => String(u).startsWith('/api/inspections/assigned?')));
 });
 
-test('uma inspeção reprovada envia as não conformidades e o prazo', async () => {
+test('uma inspeção reprovada envia as não conformidades, e o prazo fica para o backend', async () => {
   const fetch = stubApi();
   await mount('/resultado/3');
 
   await fill({ result: 'Reprovada' }, null);
   await fill({
     performed: '19/11/2026',
-    deadline: '19/01/2027',
     nonconformities: 'Porta de patamar sem encravamento.',
   });
   await send();
@@ -239,9 +243,37 @@ test('uma inspeção reprovada envia as não conformidades e o prazo', async () 
   await until(() => assert.equal(posts(fetch).length, 1));
   const body = posts(fetch)[0][1].body;
   assert.equal(body.get('result'), 'failed');
-  assert.equal(body.get('correction_deadline'), '2027-01-19');
+  assert.equal(body.get('correction_deadline'), null);
   assert.equal(body.get('nonconformities'), 'Porta de patamar sem encravamento.');
   assert.equal(body.get('valid_until'), null);
+});
+
+test('numa reprovação, o prazo de correção não se escreve: mostra-se a data calculada', async () => {
+  stubApi();
+  await mount('/resultado/3');
+
+  await fill({ result: 'Reprovada' }, null);
+  await fill({ performed: '19/11/2026' }, null);
+
+  assert.equal(document.querySelector('[name="deadline"]'), null);
+  await until(() =>
+    assert.match(
+      main(),
+      /A Elevar, Lda\. terá de corrigir as não conformidades até ao dia 19\/12\/2026\./,
+    ),
+  );
+  // A data vai a negrito.
+  assert.equal(document.querySelector('main strong')?.textContent, '19/12/2026');
+});
+
+test('o prazo segue os dias que o município definiu', async () => {
+  stubApi(undefined, undefined, 45);
+  await mount('/resultado/3');
+
+  await fill({ result: 'Reprovada' }, null);
+  await fill({ performed: '19/11/2026' }, null);
+
+  await until(() => assert.match(main(), /até ao dia 03\/01\/2027\./));
 });
 
 test('um 409 deixa o formulário aberto com a mensagem', async () => {
