@@ -3,7 +3,7 @@
 Kept apart from service.py, which handles the review of registrations.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -14,6 +14,8 @@ from api.elevators.certificate import certificate_status
 from api.elevators.models import CertificateStatus, Elevator, RegistrationStatus
 from api.inspections.models import Inspection, InspectionRequest
 from api.notices.models import Notice
+from api.pagination import SortParams
+from api.text import normalize
 
 
 class ElevatorNotFound(Exception):
@@ -47,6 +49,64 @@ def list_elevators(db: Session, user: User, today: date) -> list[ElevatorView]:
     else:
         return []
     return _views(db, elevators, today)
+
+
+@dataclass(frozen=True)
+class ElevatorFilters:
+    q: str | None = None
+    status: list[CertificateStatus] = field(default_factory=list)
+    parish: str | None = None
+    company: int | None = None  # Maintenance company id.
+    year: int | None = None  # Year the latest request was submitted.
+
+
+def filter_elevators(views_: list[ElevatorView], f: ElevatorFilters) -> list[ElevatorView]:
+    """The elevators that match every filter given."""
+    q = normalize(f.q.strip()) if f.q and f.q.strip() else None
+    return [
+        v
+        for v in views_
+        if (not f.status or v.certificate_status in f.status)
+        and (f.parish is None or v.elevator.parish == f.parish)
+        and (f.company is None or v.elevator.maintenance_company_id == f.company)
+        and (
+            f.year is None
+            or (v.latest_request is not None and v.latest_request.submitted_at.year == f.year)
+        )
+        and (q is None or q in _searchable(v))
+    ]
+
+
+def _searchable(v: ElevatorView) -> str:
+    e = v.elevator
+    fields = [
+        e.internal_reference,
+        e.dge_number,
+        e.address,
+        e.postal_code,
+        e.parish,
+        e.building,
+        e.owner.name,
+        e.maintenance_company.name,
+        v.latest_request.process_number if v.latest_request else None,
+    ]
+    return normalize("\n".join(f for f in fields if f))
+
+
+def sort_elevators(views_: list[ElevatorView], s: SortParams) -> list[ElevatorView]:
+    """By internal reference unless sorted by validity, which keeps the elevators without
+    a validity at the end in both directions and breaks ties by reference."""
+    by_reference = sorted(views_, key=lambda v: v.elevator.internal_reference or "")
+    if s.field == "valid_until":
+        dated = [v for v in by_reference if _valid_until(v) is not None]
+        undated = [v for v in by_reference if _valid_until(v) is None]
+        # A stable sort keeps the ties in reference order, also when reversed.
+        return sorted(dated, key=_valid_until, reverse=s.descending) + undated
+    return by_reference[::-1] if s.descending else by_reference
+
+
+def _valid_until(v: ElevatorView) -> date | None:
+    return v.last_inspection.valid_until if v.last_inspection else None
 
 
 def _views(db: Session, elevators: list[Elevator], today: date) -> list[ElevatorView]:
