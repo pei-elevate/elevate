@@ -35,8 +35,11 @@ function Interface() {
     validacoes: s.pendingRegistrations?.length ?? 0,
     'nao-registados': s.permits?.filter((p) => p.status !== 'registered').length ?? 0,
     reprovadas: s.failed.filter((f) => !f.resolved).length,
-    atribuidas: (s.assignedRequests ?? []).filter((r) => r.status !== 'Concluído').length,
-    agendar: (s.assignedRequests ?? []).filter((r) => r.status === 'Por agendar').length,
+    // Os atribuídos por concluir e os por agendar, contados no servidor.
+    atribuidas: s.counts
+      ? s.counts.assigned.total - (s.counts.assigned.byStatus.Concluído ?? 0)
+      : 0,
+    agendar: s.counts?.assigned.byStatus['Por agendar'] ?? 0,
   };
 
   function help() {

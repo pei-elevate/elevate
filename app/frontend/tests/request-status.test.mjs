@@ -12,7 +12,6 @@ import {
   listRecentRequests,
   listRequests,
   loadRecentRequests,
-  loadRequests,
   toTrackedRequest,
 } from '@/features/inspections/api';
 
@@ -162,19 +161,6 @@ test('um pedido acompanhado traz a empresa de inspeção e o id do elevador', ()
   assert.equal(request.inspectionCompany, 'Inspeção Centro, S.A.');
   assert.equal(request.elevatorKey, 7);
   assert.equal(request.dge, 'DGE-99154');
-});
-
-test('a carga entrega os pedidos já convertidos', async () => {
-  stubApi(() => requests);
-  const onLoad = vi.fn();
-
-  loadRequests('gestor', onLoad, vi.fn());
-
-  await vi.waitFor(() => assert.equal(onLoad.mock.calls.length, 1));
-  assert.deepEqual(
-    onLoad.mock.calls[0][0].map((r) => r.status),
-    ['Por agendar', 'Agendado'],
-  );
 });
 
 test('a empresa de manutenção vê os pedidos da API e as visitas agendadas', async () => {

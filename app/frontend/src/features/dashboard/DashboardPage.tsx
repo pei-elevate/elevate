@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react';
 import { InspectionCalendar } from '@/features/dashboard/InspectionCalendar';
+import { getElevatorCounts, listElevators, load } from '@/features/elevators/api';
+import type { ElevatorCounts } from '@/features/elevators/api';
+import type { ListParams } from '@/shared/api/page';
+import { useServerList } from '@/shared/lib/useServerList';
 import { RequestCard } from '@/features/dashboard/RequestCard';
 import { ElevatorTable } from '@/features/elevators/ElevatorTable';
 import { ElevatorsState } from '@/features/elevators/ElevatorsState';
@@ -11,18 +16,37 @@ import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { Icon } from '@/shared/ui/Icon';
 import { Metric } from '@/shared/ui/Metric';
-import { Pagination, usePagination } from '@/shared/ui/Pagination';
+import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
 
+// O proprietário vê todos os seus elevadores no painel, página a página (no URL); os outros
+// perfis, só os primeiros cinco.
+const ownerOptions = {};
+const othersOptions = { inUrl: false, size: 5 };
+
 export function DashboardPage() {
   const s = usePrototype();
-  const owner = s.route.role === 'proprietario';
-  // A mesma lista da API que a página dos elevadores (o backend já filtra pelo perfil).
-  const items = s.apiElevators ?? [];
-  // O proprietário vê todos os seus elevadores no painel; os outros perfis, os primeiros cinco.
-  const ownerPages = usePagination(items);
+  const role = s.route.role;
+  const owner = role === 'proprietario';
+  const list = useServerList(
+    (params: ListParams, signal: AbortSignal) => listElevators(role, params, signal),
+    owner ? ownerOptions : othersOptions,
+  );
+  // O calendário mostra os eventos dos elevadores desta página, e não do âmbito todo.
+  const items = list.items ?? [];
+  // As métricas contam todos os elevadores do perfil, no servidor.
+  const [counts, setCounts] = useState<ElevatorCounts | null>(null);
+  useEffect(
+    () =>
+      load(
+        () => getElevatorCounts(role),
+        setCounts,
+        () => setCounts(null),
+      ),
+    [role],
+  );
   // A vista fica no modelo para se manter ao voltar dos detalhes.
   const saved = s.dashboardView[s.route.role] || {
     view: 'Tabela',
@@ -35,7 +59,7 @@ export function DashboardPage() {
       [s.route.role]: { ...saved, ...changes },
     }));
   const setView = (value: string) => update({ view: value });
-  const count = (state: string) => items.filter((e) => e.status === state).length;
+  const count = (state: string) => counts?.byStatus[state] ?? 0;
   const viewTabs = (
     <Tabs items={['Tabela', 'Calendário']} value={view} onChange={setView} label="Vista" />
   );
@@ -78,7 +102,7 @@ export function DashboardPage() {
           <>
             <Metric
               label="Elevadores registados"
-              value={items.length}
+              value={counts?.total ?? 0}
               description="Sob a sua propriedade"
             />
             <Metric
@@ -140,8 +164,8 @@ export function DashboardPage() {
           </div>
         }
       >
-        {!s.apiElevators || s.apiElevatorsError ? (
-          <ElevatorsState error={s.apiElevatorsError} onRetry={s.reloadApiElevators} />
+        {!list.items || list.error ? (
+          <ElevatorsState error={list.error} onRetry={list.reload} />
         ) : view === 'Calendário' ? (
           <InspectionCalendar
             items={items}
@@ -150,8 +174,17 @@ export function DashboardPage() {
           />
         ) : (
           <>
-            <ElevatorTable items={owner ? ownerPages.items : items.slice(0, 5)} compact={!owner} />
-            {owner && <Pagination pagination={ownerPages} footer />}
+            <ElevatorTable items={items} compact={!owner} />
+            {owner && (
+              <ServerPagination
+                page={list.page}
+                pages={list.pages}
+                size={list.size}
+                total={list.total}
+                onChange={list.setPage}
+                footer
+              />
+            )}
           </>
         )}
       </Panel>

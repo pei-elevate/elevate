@@ -46,7 +46,7 @@ export function ScheduleInspectionForm() {
     try {
       await form.save(async () => {
         await scheduleRequest(s.route.role, key, `${values.date}T${values.time}`);
-        s.reloadAssignedRequests();
+        s.reloadCounts();
         s.notify(
           'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.',
         );

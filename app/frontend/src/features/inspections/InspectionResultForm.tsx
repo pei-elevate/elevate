@@ -53,7 +53,7 @@ export function InspectionResultForm() {
     try {
       await form.save(async () => {
         await submitResult(s.route.role, key, values, report);
-        s.reloadAssignedRequests();
+        s.reloadCounts();
         s.notify(
           'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.',
         );

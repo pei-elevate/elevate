@@ -420,3 +420,16 @@ test('o separador das atribuídas pede o estado ao servidor', async () => {
   );
   assert.equal(rows().length, 1);
 });
+
+test('os contadores do menu vêm das contagens, sem pedir a lista toda', async () => {
+  const fetch = stubApi(() => assigned);
+  await mount('inspecao', '/agendar');
+
+  assert.equal(badge('Agendar inspeções'), '2');
+  assert.equal(badge('Inspeções atribuídas'), '3');
+  const urls = fetch.mock.calls.map(([url]) => String(url));
+  assert.ok(urls.includes('/api/inspections/assigned/counts'));
+  // Só a página atual dos por agendar, e nunca os elevadores.
+  assert.ok(!urls.some((url) => /size=100/.test(url)));
+  assert.ok(!urls.some((url) => url.startsWith('/api/elevators')));
+});

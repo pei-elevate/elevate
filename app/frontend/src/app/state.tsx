@@ -12,15 +12,14 @@ import {
   registrations as seedRegistrations,
 } from '@/features/elevators/mocks';
 import {
-  listElevators,
   listPendingRegistrations,
   listSubmittedRegistrations,
   load,
 } from '@/features/elevators/api';
 import type { ApiRegistration } from '@/features/elevators/api';
-import type { Elevator } from '@/features/elevators/types';
 import { DocumentLink, SummaryReport } from '@/features/inspections/InspectionReport';
-import { loadAssignedRequests, loadRecentRequests, loadRequests } from '@/features/inspections/api';
+import { getAssignedCounts, loadRecentRequests } from '@/features/inspections/api';
+import type { RequestCounts } from '@/features/inspections/api';
 import type { Request as InspectionRequest } from '@/features/inspections/types';
 import {
   failedInspections as seedFailedInspections,
@@ -63,14 +62,7 @@ export function readRoute(pathname: string, state: unknown, fallback: Role) {
   return { role, page: p || navigation[role][0][0], id: decoded };
 }
 
-type SavedElevators = { role: Role; items: Elevator[] };
-
 type SavedRequests = { role: Role; items: InspectionRequest[] };
-
-/** A lista da API, só se pertencer ao perfil atual; senão, null (ainda a carregar). */
-export function elevatorsFor(saved: SavedElevators | null, role: Role) {
-  return saved?.role === role ? saved.items : null;
-}
 
 function useModel(initialRole: Role) {
   const location = useLocation();
@@ -108,31 +100,20 @@ function useModel(initialRole: Role) {
   const [permitsReloads, setPermitsReloads] = useState(0);
   // Data do alerta simulado («Emitir alerta») por alvará, até haver a story do alerta.
   const [alerted, setAlerted] = useState<Record<number, string>>({});
-  // Pedidos atribuídos à empresa de inspeção, vindos da API: a lista e o contador do menu
-  // mostram os mesmos. null enquanto carregam.
-  const [assignedRequests, setAssignedRequests] = useState<InspectionRequest[] | null>(null);
-  const [assignedError, setAssignedError] = useState(false);
-  const [assignedReloads, setAssignedReloads] = useState(0);
-  // Pedidos que a empresa de manutenção (os dos seus elevadores) e o gestor (todos)
-  // acompanham, vindos da API. Guardados com o perfil a que pertencem, para não mostrar os
-  // de outro ao trocar de perfil. null enquanto carregam.
-  const [savedRequests, setSavedRequests] = useState<SavedRequests | null>(null);
-  const trackedRequests = savedRequests?.role === route.role ? savedRequests.items : null;
-  const [trackedError, setTrackedError] = useState(false);
-  const [trackedReloads, setTrackedReloads] = useState(0);
+  // Contagens dos pedidos atribuídos à empresa de inspeção, para os contadores do menu.
+  // Guardadas com o perfil, como os pedidos recentes; null enquanto carregam.
+  const [savedCounts, setSavedCounts] = useState<{
+    role: Role;
+    assigned: RequestCounts;
+  } | null>(null);
+  const counts = savedCounts?.role === route.role ? { assigned: savedCounts.assigned } : null;
+  const [countsReloads, setCountsReloads] = useState(0);
   // Pedidos mais recentes do perfil, para o painel (com o resultado dos concluídos). Guardados
   // com o perfil, como os acima. null enquanto carregam.
   const [savedRecent, setSavedRecent] = useState<SavedRequests | null>(null);
   const recentRequests = savedRecent?.role === route.role ? savedRecent.items : null;
   const [recentError, setRecentError] = useState(false);
   const [recentReloads, setRecentReloads] = useState(0);
-  // Elevadores do perfil, vindos da API: a lista e o painel mostram os mesmos. null enquanto
-  // carregam. s.elevators (os mocks) continua para os ecrãs que ainda não usam a API.
-  // Guardada com o perfil a que pertence, para não mostrar a de outro ao trocar de perfil.
-  const [savedElevators, setSavedElevators] = useState<SavedElevators | null>(null);
-  const apiElevators = elevatorsFor(savedElevators, route.role);
-  const [apiElevatorsError, setApiElevatorsError] = useState(false);
-  const [apiElevatorsReloads, setApiElevatorsReloads] = useState(0);
   // Avisos do botão «Enviar aviso de inspeção», ainda simulados: ficam até recarregar.
   const [simulatedNotices, setSimulatedNotices] = useState<ElevatorNotice[]>([]);
   const [failed, setFailed] = useState(seedFailedInspections);
@@ -221,32 +202,18 @@ function useModel(initialRole: Role) {
       () => setSubmittedError(true),
     );
   }, [route.role, route.page, submittedReloads]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e assignedReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e countsReloads são gatilhos, para voltar a contar ao mudar de página ou depois de agendar ou submeter um resultado
   useEffect(() => {
-    // Só a empresa de inspeção tem pedidos atribuídos.
-    if (route.role !== 'inspecao') return;
-
-    setAssignedError(false);
-
-    return loadAssignedRequests(route.role, setAssignedRequests, () => setAssignedError(true));
-  }, [route.role, route.page, assignedReloads]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e trackedReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
-  useEffect(() => {
-    // Só a empresa de manutenção e o gestor acompanham o estado dos pedidos, e só no ecrã
-    // dos pedidos: a lista do gestor tem todos os do município.
+    // Só a empresa de inspeção tem pedidos atribuídos (os contadores do menu).
     const role = route.role;
-    if (role !== 'manutencao' && role !== 'gestor') return;
-    if (route.page !== 'inspecoes' && route.page !== 'pedidos') return;
+    if (role !== 'inspecao') return;
 
-    setTrackedError(false);
-
-    return loadRequests(
-      role,
-      (items) => setSavedRequests({ role, items }),
-      () => setTrackedError(true),
+    return load(
+      () => getAssignedCounts(role),
+      (assigned) => setSavedCounts({ role, assigned }),
+      () => setSavedCounts(null),
     );
-  }, [route.role, route.page, trackedReloads]);
+  }, [route.role, route.page, countsReloads]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a página e recentReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
   useEffect(() => {
@@ -264,21 +231,6 @@ function useModel(initialRole: Role) {
       () => setRecentError(true),
     );
   }, [route.role, route.page, recentReloads]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e apiElevatorsReloads são gatilhos, para voltar a pedir os elevadores ao mudar de página ou ao tentar de novo
-  useEffect(() => {
-    // Só o proprietário, a empresa de manutenção e o gestor consultam elevadores.
-    const role = route.role;
-    if (role !== 'proprietario' && role !== 'manutencao' && role !== 'gestor') return;
-
-    setApiElevatorsError(false);
-
-    return load(
-      () => listElevators(role, { size: '100' }),
-      (page) => setSavedElevators({ role, items: page.items }),
-      () => setApiElevatorsError(true),
-    );
-  }, [route.role, route.page, apiElevatorsReloads]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a página e permitsReloads são gatilhos, para voltar a pedir os alvarás ao mudar de página ou ao tentar de novo
   useEffect(() => {
@@ -417,18 +369,11 @@ function useModel(initialRole: Role) {
     reloadPermits: () => setPermitsReloads((n) => n + 1),
     alerted,
     setAlerted,
-    assignedRequests,
-    assignedError,
-    reloadAssignedRequests: () => setAssignedReloads((n) => n + 1),
-    trackedRequests,
-    trackedError,
-    reloadTrackedRequests: () => setTrackedReloads((n) => n + 1),
+    counts,
+    reloadCounts: () => setCountsReloads((n) => n + 1),
     recentRequests,
     recentError,
     reloadRecentRequests: () => setRecentReloads((n) => n + 1),
-    apiElevators,
-    apiElevatorsError,
-    reloadApiElevators: () => setApiElevatorsReloads((n) => n + 1),
     simulatedNotices,
     setSimulatedNotices,
     urbanNotices,

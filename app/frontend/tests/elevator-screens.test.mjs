@@ -495,3 +495,37 @@ test('a referência num pedido abre a ficha pelo id da API', async () => {
   await click('01.05.0231');
   assert.equal(router.state.location.pathname, '/historico/5');
 });
+
+test('o painel do gestor pede só cinco elevadores e as contagens', async () => {
+  const fetch = stubApi(api);
+  await mount('gestor', '/painel');
+
+  const lists = listCalls(fetch);
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].get('size'), '5');
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/elevators/counts'));
+  assert.match(main(), /Inspeções reprovadas1/);
+});
+
+test('o painel do proprietário pagina no servidor e conta pelo servidor', async () => {
+  const fetch = stubApi({
+    ...api,
+    '/elevators/counts': { ...countsOf(list), total: 12 },
+  });
+  await mount('proprietario', '/painel');
+
+  assert.match(main(), /Elevadores registados12/);
+  assert.equal(listCalls(fetch).at(-1).get('size'), '10');
+});
+
+test('as reprovadas abrem a ficha procurando o elevador pela referência', async () => {
+  const fetch = stubApi(api);
+  const { router } = await mount('gestor', '/reprovadas');
+  // A página não carrega a lista toda dos elevadores.
+  assert.equal(listCalls(fetch).length, 0);
+
+  await click('Consultar 01.05.0231');
+  await settle();
+  assert.equal(listCalls(fetch).at(-1).get('q'), '01.05.0231');
+  assert.equal(router.state.location.pathname, '/historico/5');
+});
