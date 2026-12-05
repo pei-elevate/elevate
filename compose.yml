@@ -26,6 +26,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-elevate}
       POSTGRES_DB: ${POSTGRES_DB:-elevate}
       MYDOC_URL: http://mydoc:8000
+      # Days the owner has to request the re-inspection after a failed inspection (Aveiro: 30).
+      REINSPECTION_REQUEST_DAYS: ${REINSPECTION_REQUEST_DAYS:-30}
     volumes:
       - ./app/backend:/app
       - /app/.venv

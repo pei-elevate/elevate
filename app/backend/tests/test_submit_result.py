@@ -28,7 +28,6 @@ APPROVED = {"result": "approved", "performed_date": "2026-11-19", "valid_until":
 FAILED = {
     "result": "failed",
     "performed_date": "2026-11-19",
-    "correction_deadline": "2027-01-19",
     "nonconformities": "Porta de patamar sem encravamento.",
 }
 
@@ -165,7 +164,9 @@ def test_a_failed_inspection_requires_action(client: TestClient, db: Session, re
     response = submit(client, requests.scheduled, FAILED)
 
     assert response.status_code == 200
-    assert response.json()["inspection"]["correction_deadline"] == "2027-01-19"
+    # The deadline is not typed: the inspection date plus the days the owner has to request the
+    # re-inspection (30 by default).
+    assert response.json()["inspection"]["correction_deadline"] == "2026-12-19"
     db.refresh(requests.scheduled)
     inspection = requests.scheduled.inspection
     assert inspection is not None
@@ -173,6 +174,34 @@ def test_a_failed_inspection_requires_action(client: TestClient, db: Session, re
     assert inspection.failed_status == FailedInspectionStatus.ACTION_REQUIRED
     assert inspection.nonconformities == "Porta de patamar sem encravamento."
     assert inspection.valid_until is None
+
+
+def test_the_deadline_follows_the_municipalitys_setting(
+    client: TestClient, requests: Requests, monkeypatch: pytest.MonkeyPatch
+):
+    from api.config import settings
+
+    monkeypatch.setattr(settings, "reinspection_request_days", 45)
+
+    response = submit(client, requests.scheduled, FAILED)
+
+    assert response.json()["inspection"]["correction_deadline"] == "2027-01-03"
+
+
+def test_a_deadline_sent_by_the_company_is_ignored(client: TestClient, requests: Requests):
+    response = submit(client, requests.scheduled, {**FAILED, "correction_deadline": "2030-01-01"})
+
+    assert response.status_code == 200
+    assert response.json()["inspection"]["correction_deadline"] == "2026-12-19"
+
+
+def test_the_inspection_company_reads_the_days_to_request_a_reinspection(
+    client: TestClient, requests: Requests
+):
+    response = client.get("/api/inspections/settings", headers=COMPANY_A)
+
+    assert response.status_code == 200
+    assert response.json() == {"reinspection_request_days": 30}
 
 
 def test_the_stored_name_is_not_the_uploaded_one(
@@ -236,8 +265,6 @@ def test_only_the_inspection_company_submits(client: TestClient, requests: Reque
         {**APPROVED, "valid_until": ""},
         {**APPROVED, "valid_until": "2026-11-19"},
         {**FAILED, "nonconformities": "  "},
-        {**FAILED, "correction_deadline": ""},
-        {**FAILED, "correction_deadline": "2026-11-18"},
         {**APPROVED, "result": "maybe"},
     ],
     ids=[
@@ -245,8 +272,6 @@ def test_only_the_inspection_company_submits(client: TestClient, requests: Reque
         "approved without validity",
         "validity not after the inspection",
         "failed without nonconformities",
-        "failed without deadline",
-        "deadline before the inspection",
         "unknown result",
     ],
 )
