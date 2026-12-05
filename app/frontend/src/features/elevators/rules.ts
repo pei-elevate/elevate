@@ -1,30 +1,11 @@
 import type { Values } from '@/shared/forms/types';
-import type { Elevator, ElevatorFilters, Registration } from '@/features/elevators/types';
+import type { Elevator, Registration } from '@/features/elevators/types';
 import { inspectionHistory } from '@/features/inspections/mocks';
 import type { Request } from '@/features/inspections/types';
 import { reconcileNotices } from '@/features/permits/rules';
 import type { UrbanNotice } from '@/features/permits/types';
 import type { Role } from '@/shared/auth/roles';
 import { isISODate, localToday } from '@/shared/lib/dates';
-import { normalize } from '@/shared/lib/text';
-
-export const defaultElevatorFilters: ElevatorFilters = {
-  query: '',
-  status: 'Todos',
-  parish: 'Todas',
-  company: 'Todas',
-  year: 'Todos',
-};
-
-export function filterElevators<
-  T extends { id: string; owner: string; address: string; status: string },
->(items: T[], query: string, status = 'Todos') {
-  return items.filter(
-    (e) =>
-      (status === 'Todos' || e.status === status) &&
-      normalize(Object.values(e).join(' ')).includes(normalize(query.trim())),
-  );
-}
 
 export function decideRegistration(
   state: { registrations: Registration[]; elevators: Elevator[]; urbanNotices: UrbanNotice[] },

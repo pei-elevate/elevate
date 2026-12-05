@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { SortHeader } from '@/shared/ui/SortHeader';
+import type { SortState } from '@/shared/ui/SortHeader';
+
+/** Cabeçalho de uma coluna: só o título, ou o título e o campo por que a coluna ordena. */
+export type Header = string | { label: string; field: string };
+
+const headerLabel = (h: Header) => (typeof h === 'string' ? h : h.label);
 
 /** A tabela é mais larga do que a área visível, ou seja, a região tem scroll. */
 export function hasOverflow(el: { scrollWidth: number; clientWidth: number }) {
@@ -10,10 +17,13 @@ export function DataTable({
   headers,
   children,
   stacked = false,
+  sort,
 }: {
-  headers: string[];
+  headers: Header[];
   children: ReactNode;
   stacked?: boolean;
+  /** Com a ordenação, as colunas com campo passam a ordenar a lista ao clicar. */
+  sort?: SortState;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scrollable, setScrollable] = useState(false);
@@ -35,8 +45,9 @@ export function DataTable({
     if (!stacked) return;
     ref.current?.querySelectorAll('tbody tr').forEach((row) => {
       [...row.children].forEach((cell, i) => {
-        if (headers[i] && (cell as HTMLTableCellElement).colSpan === 1)
-          cell.setAttribute('data-label', headers[i]);
+        const label = headers[i] && headerLabel(headers[i]);
+        if (label && (cell as HTMLTableCellElement).colSpan === 1)
+          cell.setAttribute('data-label', label);
       });
     });
   });
@@ -55,12 +66,16 @@ export function DataTable({
       <table>
         <thead>
           <tr>
-            {headers.map((h, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: cabeçalhos fixos, e o das ações é vazio
-              <th key={i} scope="col">
-                {h || <span className="sr-only">Ações</span>}
-              </th>
-            ))}
+            {headers.map((h, i) =>
+              typeof h !== 'string' && sort ? (
+                <SortHeader key={h.field} label={h.label} field={h.field} {...sort} />
+              ) : (
+                // biome-ignore lint/suspicious/noArrayIndexKey: cabeçalhos fixos, e o das ações é vazio
+                <th key={i} scope="col">
+                  {headerLabel(h) || <span className="sr-only">Ações</span>}
+                </th>
+              ),
+            )}
           </tr>
         </thead>
         <tbody>{children}</tbody>

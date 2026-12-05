@@ -207,7 +207,8 @@ function Interface() {
             </div>
           </>
         ) : (
-          <Page />
+          // Cada página e perfil começa do zero: as listas no servidor voltam a pedir os dados.
+          <Page key={`${s.route.role}/${s.route.page}`} />
         )}
         <footer className="page-footer">
           <span>© 2026 Câmara Municipal de Aveiro</span>

@@ -3,6 +3,7 @@ import type { Elevator } from '@/features/elevators/types';
 import { formatDate } from '@/shared/lib/dates';
 import { Badge } from '@/shared/ui/Badge';
 import { DataTable } from '@/shared/ui/DataTable';
+import type { SortState } from '@/shared/ui/SortHeader';
 import { Empty } from '@/shared/ui/Empty';
 import { Icon } from '@/shared/ui/Icon';
 import { usePrototype } from '@/app/state';
@@ -18,34 +19,38 @@ export function ElevatorTable({
   items,
   registry = false,
   compact = false,
+  sort,
 }: {
   items: Elevator[];
   registry?: boolean;
   compact?: boolean;
+  /** Ordenação no servidor: por referência e por validade (o estado, no cadastro). */
+  sort?: SortState;
 }) {
   const s = usePrototype();
 
   return (
     <DataTable
       stacked={registry}
+      sort={sort}
       headers={
         registry
           ? [
               'Processo / data',
-              'Ref. interna',
+              { label: 'Ref. interna', field: 'reference' },
               'N.º DGE',
               'Entidade / morada',
               'EMA',
               'Âmbito',
-              'Estado',
+              { label: 'Estado', field: 'valid_until' },
               '',
             ]
           : [
-              'Ref. interna',
+              { label: 'Ref. interna', field: 'reference' },
               'N.º DGE',
               'Entidade / morada',
               ...(compact ? ['EMA'] : ['Empresa de inspeção']),
-              'Válido até',
+              { label: 'Válido até', field: 'valid_until' },
               'Estado',
               '',
             ]

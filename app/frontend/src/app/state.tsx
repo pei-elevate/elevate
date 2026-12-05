@@ -18,7 +18,7 @@ import {
   load,
 } from '@/features/elevators/api';
 import type { ApiRegistration } from '@/features/elevators/api';
-import type { Elevator, ElevatorFilters } from '@/features/elevators/types';
+import type { Elevator } from '@/features/elevators/types';
 import { DocumentLink, SummaryReport } from '@/features/inspections/InspectionReport';
 import { loadAssignedRequests, loadRecentRequests, loadRequests } from '@/features/inspections/api';
 import type { Request as InspectionRequest } from '@/features/inspections/types';
@@ -137,9 +137,6 @@ function useModel(initialRole: Role) {
   const [simulatedNotices, setSimulatedNotices] = useState<ElevatorNotice[]>([]);
   const [failed, setFailed] = useState(seedFailedInspections);
   const [message, setMessage] = useState('');
-  const [elevatorFilters, setElevatorFilters] = useState<Partial<Record<Role, ElevatorFilters>>>(
-    {},
-  );
   // Página de onde se partiu, para o breadcrumb poder voltar a ela (ex.: painel → detalhes).
   const [origin, setOrigin] = useState<Origin | null>(null);
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
@@ -396,8 +393,6 @@ function useModel(initialRole: Role) {
     back,
     dashboardView,
     setDashboardView,
-    elevatorFilters,
-    setElevatorFilters,
     canResolveComplaint,
     resolveComplaint,
     elevators,
