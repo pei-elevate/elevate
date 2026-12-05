@@ -17,7 +17,8 @@ from api.pagination import (
 
 def test_paginate_list_slices_and_counts():
     items, total = paginate_list(list(range(25)), PageParams(page=3, size=10))
-    assert items == [20, 21, 22, 23, 24] and total == 25
+    assert items == [20, 21, 22, 23, 24]
+    assert total == 25
 
 
 def test_paginate_list_past_the_end_is_empty_with_total():
@@ -45,5 +46,6 @@ def test_paginate_query_counts_before_limit(db: Session):
     db.flush()
     query = select(MaintenanceCompany).order_by(MaintenanceCompany.id)
     items, total = paginate_query(db, query, PageParams(2, 5))
-    assert total == 12 and len(items) == 5
+    assert total == 12
+    assert len(items) == 5
     assert [c.name for c in items] == [f"Empresa {i:02}" for i in range(5, 10)]

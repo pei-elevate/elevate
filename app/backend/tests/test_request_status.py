@@ -356,7 +356,8 @@ def test_newest_first_with_their_result(client: TestClient, requests):
 
 def test_requests_page_has_total(client: TestClient, requests):
     page = client.get(URL, headers=MANAGER, params={"size": 2, "page": 2}).json()
-    assert page["total"] == 4 and (page["page"], page["size"]) == (2, 2)
+    assert page["total"] == 4
+    assert (page["page"], page["size"]) == (2, 2)
     assert [r["process_number"] for r in page["items"]] == ["2026/0341", "2025/0118"]
 
 
@@ -409,7 +410,8 @@ def test_requests_status_repeatable(client: TestClient, requests):
 
 def test_recent_param_removed(client: TestClient, requests):
     page = client.get(URL, headers=MANAGER, params={"recent": 6}).json()
-    assert page["total"] == 4 and len(page["items"]) == 4
+    assert page["total"] == 4
+    assert len(page["items"]) == 4
 
 
 # Counts (ELEV-64)
@@ -433,4 +435,5 @@ def test_request_counts_for_user_without_scope(client: TestClient, db: Session, 
     db.add(User(external_id="new", name="new", email="new@ex.pt", role=UserRole.OWNER))
     db.flush()
     counts = client.get(f"{URL}/counts", headers={"X-User-Id": "new"}).json()
-    assert counts["total"] == 0 and set(counts["by_status"].values()) == {0}
+    assert counts["total"] == 0
+    assert set(counts["by_status"].values()) == {0}

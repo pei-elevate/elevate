@@ -98,10 +98,11 @@ def sort_elevators(views_: list[ElevatorView], s: SortParams) -> list[ElevatorVi
     a validity at the end in both directions and breaks ties by reference."""
     by_reference = sorted(views_, key=lambda v: v.elevator.internal_reference or "")
     if s.field == "valid_until":
-        dated = [v for v in by_reference if _valid_until(v) is not None]
+        dated = [(d, v) for v in by_reference if (d := _valid_until(v)) is not None]
         undated = [v for v in by_reference if _valid_until(v) is None]
         # A stable sort keeps the ties in reference order, also when reversed.
-        return sorted(dated, key=_valid_until, reverse=s.descending) + undated
+        dated.sort(key=lambda pair: pair[0], reverse=s.descending)
+        return [v for _, v in dated] + undated
     return by_reference[::-1] if s.descending else by_reference
 
 

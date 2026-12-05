@@ -17,7 +17,7 @@ def requests_query(
     text: str | None = None,
     with_inspection_company: bool = False,
     sort: SortParams | None = None,
-) -> Select[tuple[InspectionRequest]]:
+) -> Select[InspectionRequest]:
     """The query for requests, by status (awaiting scheduling first) and oldest first, or by
     the sort field, with the ones without a value last in both directions.
 
@@ -70,13 +70,11 @@ def requests_query(
     return query
 
 
-def count_by_status(
-    db: Session, query: Select[tuple[InspectionRequest]]
-) -> dict[RequestStatus, int]:
+def count_by_status(db: Session, query: Select[InspectionRequest]) -> dict[RequestStatus, int]:
     """How many of the query's requests are in each status, with every status present."""
     requests = query.order_by(None).subquery()
     rows = db.execute(select(requests.c.status, func.count()).group_by(requests.c.status))
-    return dict.fromkeys(RequestStatus, 0) | {status: count for status, count in rows}
+    return dict.fromkeys(RequestStatus, 0) | {row[0]: row[1] for row in rows}
 
 
 def _escape_like(text: str) -> str:

@@ -16,6 +16,7 @@ from api.accounts.models import (
     UserRole,
 )
 from api.elevators.models import Elevator, EquipmentType, RegistrationStatus
+from api.elevators.schemas import ElevatorInspectionOut
 from api.inspections.models import (
     Inspection,
     InspectionRequest,
@@ -216,7 +217,8 @@ def test_user_without_entity_sees_nothing(client: TestClient, db: Session, world
     db.add(User(external_id="lost", name="lost", email="lost@ex.pt", role=UserRole.OWNER))
     db.flush()
     page = client.get(URL, headers={"X-User-Id": "lost"}).json()
-    assert page["items"] == [] and page["total"] == 0
+    assert page["items"] == []
+    assert page["total"] == 0
 
 
 @pytest.mark.parametrize("user", ["urban", "inspection"])
@@ -608,7 +610,9 @@ def test_default_page_size_is_10(client: TestClient, db: Session, world: World):
     for i in range(8):
         add_elevator(db, world, f"02.01.{i:04}")
     page = page_of(client.get(URL, headers=MANAGER))
-    assert len(page["items"]) == 10 and page["total"] == 12 and page["size"] == 10
+    assert len(page["items"]) == 10
+    assert page["total"] == 12
+    assert page["size"] == 10
 
 
 @pytest.mark.parametrize("params", [{"size": 0}, {"size": 101}, {"page": 0}, {"q": "x" * 101}])
@@ -720,7 +724,8 @@ def test_unknown_status_is_422(client: TestClient, world: World):
 
 def test_owner_only_sees_own_even_when_searching_other_reference(client: TestClient, world: World):
     page = page_of(client.get(URL, params={"q": "0247"}, headers=OWNER_A))
-    assert page["total"] == 0 and page["items"] == []
+    assert page["total"] == 0
+    assert page["items"] == []
 
 
 # Filter options and counts (ELEV-64)
@@ -784,3 +789,8 @@ def test_counts_scoped_for_owner(client: TestClient, world: World):
 @pytest.mark.parametrize("path", ["filters", "counts"])
 def test_options_and_counts_forbidden_for_other_roles(client: TestClient, world: World, path):
     assert client.get(f"{URL}/{path}", headers={"X-User-Id": "inspection"}).status_code == 403
+
+
+def test_the_history_rejects_a_request_without_an_inspection():
+    with pytest.raises(ValueError, match="has no inspection"):
+        ElevatorInspectionOut.from_request(InspectionRequest(id=1))

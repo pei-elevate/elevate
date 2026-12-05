@@ -255,7 +255,8 @@ def test_a_user_without_a_company_sees_nothing(client: TestClient, db: Session, 
 
 def test_assigned_page_scoped_to_company(client: TestClient, requests):
     page = client.get(URL, headers=COMPANY_A, params={"size": 2}).json()
-    assert page["total"] == 3 and (page["page"], page["size"]) == (1, 2)
+    assert page["total"] == 3
+    assert (page["page"], page["size"]) == (1, 2)
     assert [r["process_number"] for r in page["items"]] == ["2026/0377", "2026/0341"]
     assert client.get(URL, headers=COMPANY_B).json()["total"] == 1
 

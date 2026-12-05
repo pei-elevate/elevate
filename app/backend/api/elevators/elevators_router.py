@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
 from typing import Annotated
@@ -32,7 +32,7 @@ Viewer = Annotated[
 
 
 @contextmanager
-def not_found() -> Iterator[None]:
+def not_found() -> Generator[None]:
     """An elevator the user may not see gets the same answer as one that does not exist."""
     try:
         yield

@@ -68,7 +68,7 @@ def _assigned_query(
     statuses: list[RequestStatus] | None = None,
     text: str | None = None,
     sort: SortParams | None = None,
-) -> Select[tuple[InspectionRequest]] | None:
+) -> Select[InspectionRequest] | None:
     if user.inspection_company_id is None:
         return None
     return repository.requests_query(
@@ -106,7 +106,7 @@ def _followed_query(
     text: str | None = None,
     only_open: bool = False,
     sort: SortParams | None = None,
-) -> Select[tuple[InspectionRequest]] | None:
+) -> Select[InspectionRequest] | None:
     if user.role == UserRole.MUNICIPAL_MANAGER:
         scope = {}
     elif user.role == UserRole.OWNER and user.owner_id is not None:
@@ -136,7 +136,7 @@ def count_requests(db: Session, user: User, only_open: bool = False) -> dict[Req
     return _count(db, _followed_query(user, only_open=only_open))
 
 
-def _count(db: Session, query: Select[tuple[InspectionRequest]] | None) -> dict[RequestStatus, int]:
+def _count(db: Session, query: Select[InspectionRequest] | None) -> dict[RequestStatus, int]:
     if query is None:
         return dict.fromkeys(RequestStatus, 0)
     return repository.count_by_status(db, query)
@@ -146,15 +146,14 @@ def get_assigned_request(db: Session, user: User, request_id: int) -> Inspection
     """The request, if it is assigned to the user's company. Another company's request is
     reported as not found, so its existence is not revealed."""
     request = repository.get_request(db, request_id)
-    if not _is_assigned(user, request):
+    if request is None or not _is_assigned(user, request):
         raise RequestNotFound
     return request
 
 
-def _is_assigned(user: User, request: InspectionRequest | None) -> bool:
+def _is_assigned(user: User, request: InspectionRequest) -> bool:
     return (
-        request is not None
-        and user.inspection_company_id is not None
+        user.inspection_company_id is not None
         and request.inspection_company_id == user.inspection_company_id
     )
 
@@ -165,7 +164,7 @@ def _own_request(db: Session, user: User, request_id: int) -> InspectionRequest:
     Another company's request is reported as not found, so its existence is not revealed.
     """
     request = repository.get_request_for_update(db, request_id)
-    if not _is_assigned(user, request):
+    if request is None or not _is_assigned(user, request):
         raise RequestNotFound
     return request
 

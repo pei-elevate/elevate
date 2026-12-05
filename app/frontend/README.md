@@ -19,7 +19,7 @@ npm run build    # type-check and production build
 
 Every pull request and every push to `main` runs [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
 
-- **`frontend`:** lint and formatting ([Biome](https://biomejs.dev/), configured in `biome.jsonc`), type check, tests with coverage, and production build.
+- **`frontend`:** lint and formatting ([Biome](https://biomejs.dev/), configured in `biome.jsonc`), type check, tests with coverage, and production build. The tests fail when the coverage drops below the minimums in `vite.config.ts` (see [Quality checks](../../README.md#quality-checks)).
 - **`sonar`:** sends the analysis and coverage to SonarQube Cloud, in one project per app: `pei-elevate_elevate-frontend` (configured in `sonar-project.properties`) and `pei-elevate_elevate-backend`. It is informative and does not block the merge. It only runs when the `SONAR_TOKEN` secret exists.
 - **`ci`:** passes only if the jobs it depends on passed. It is the check that `main` requires.
 
