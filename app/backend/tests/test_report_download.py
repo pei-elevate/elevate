@@ -199,7 +199,7 @@ def test_the_seed_writes_a_pdf_for_every_sample_report(db: Session, reports_dir:
 def test_a_report_name_never_leaves_the_folder(reports_dir: Path, name: str):
     from api.inspections import reports
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Not a report file name"):
         reports.path(name)
 
 

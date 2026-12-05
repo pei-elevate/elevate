@@ -16,6 +16,7 @@ from api.accounts.models import (
     UserRole,
 )
 from api.elevators.models import Elevator, EquipmentType, RegistrationStatus
+from api.elevators.schemas import ElevatorInspectionOut
 from api.inspections.models import (
     Inspection,
     InspectionRequest,
@@ -569,3 +570,8 @@ def test_histories_of_pending_are_404(client: TestClient, world: World, history)
     response = client.get(f"{detail_url(world, 'pending')}/{history}", headers=MANAGER)
     assert response.status_code == 404
     assert response.json() == {"detail": "Elevator not found"}
+
+
+def test_the_history_rejects_a_request_without_an_inspection():
+    with pytest.raises(ValueError, match="has no inspection"):
+        ElevatorInspectionOut.from_request(InspectionRequest(id=1))

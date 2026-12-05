@@ -26,6 +26,18 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# Extra checks: security (S), simplifications (SIM, C4), performance (PERF), async (ASYNC),
+# pytest (PT) and ruff's own rules (RUF).
+extend-select = ["S", "SIM", "C4", "PERF", "ASYNC", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest checks with plain assert.
+"tests/**" = ["S101"]
+# Models imported only to register their tables: every line keeps its noqa, although ruff
+# only needs it on the last one (they all bind the same name, `api`).
+"alembic/env.py" = ["RUF100"]
+"tests/test_database.py" = ["RUF100"]
+"tests/test_models.py" = ["RUF100"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

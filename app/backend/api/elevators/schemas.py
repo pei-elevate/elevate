@@ -223,7 +223,8 @@ class ElevatorInspectionOut(BaseModel):
     @classmethod
     def from_request(cls, r: InspectionRequest) -> Self:
         inspection = r.inspection
-        assert inspection is not None  # only requests with an inspection are listed
+        if inspection is None:  # only requests with an inspection are listed
+            raise ValueError(f"Request {r.id} has no inspection")
         return cls.model_validate(
             {
                 "request_id": r.id,

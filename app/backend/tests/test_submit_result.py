@@ -183,7 +183,9 @@ def test_the_stored_name_is_not_the_uploaded_one(
     db.refresh(requests.scheduled)
     assert requests.scheduled.inspection is not None
     name = requests.scheduled.inspection.report_file
-    assert "/" not in name and ".." not in name and name.endswith(".pdf")
+    assert "/" not in name
+    assert ".." not in name
+    assert name.endswith(".pdf")
 
 
 @pytest.mark.parametrize(
