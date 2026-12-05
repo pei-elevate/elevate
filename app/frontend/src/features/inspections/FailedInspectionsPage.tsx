@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { listElevators } from '@/features/elevators/api';
 import { detailId, detailPage } from '@/features/elevators/links';
 import { formatDate, localToday } from '@/shared/lib/dates';
 import { normalize } from '@/shared/lib/text';
@@ -17,6 +18,13 @@ import { usePrototype } from '@/app/state';
 export function FailedInspectionsPage() {
   const s = usePrototype();
   const manager = s.route.role === 'gestor';
+  // As reprovadas ainda são de exemplo e só têm a referência: procura-se o elevador na API pela
+  // referência, para abrir a ficha pelo id. Sem resultado, abre pela referência, como antes.
+  async function openElevator(reference: string) {
+    const role = s.route.role;
+    const found = await listElevators(role, { q: reference, size: '5' }).catch(() => null);
+    s.go(detailPage(role), detailId(reference, found?.items ?? null));
+  }
   const [status, setStatus] = useState('Todas');
   const [query, setQuery] = useState('');
   const rows = s.failed.filter(
@@ -116,7 +124,7 @@ export function FailedInspectionsPage() {
                   <button
                     className="text-button"
                     aria-label={`Consultar ${e.id}`}
-                    onClick={() => s.go(detailPage(s.route.role), detailId(e.id, s.apiElevators))}
+                    onClick={() => void openElevator(e.id)}
                   >
                     {e.id}
                   </button>

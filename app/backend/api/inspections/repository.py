@@ -1,40 +1,50 @@
-from sqlalchemy import or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from api.accounts.models import MaintenanceCompany
 from api.elevators.models import Elevator
 from api.inspections.models import InspectionRequest, RequestStatus
+from api.pagination import SortParams
 
 
-def list_requests(
-    db: Session,
+def requests_query(
     *,
     inspection_company_id: int | None = None,
     maintenance_company_id: int | None = None,
     owner_id: int | None = None,
-    status: RequestStatus | None = None,
+    statuses: list[RequestStatus] | None = None,
     only_open: bool = False,
     text: str | None = None,
     with_inspection_company: bool = False,
-    recent: int | None = None,
-) -> list[InspectionRequest]:
-    """Requests by status (awaiting scheduling first) and oldest first, or, with recent, the
-    `recent` most recently submitted, newest first.
+    sort: SortParams | None = None,
+) -> Select[InspectionRequest]:
+    """The query for requests, by status (awaiting scheduling first) and oldest first, or by
+    the sort field, with the ones without a value last in both directions.
 
     inspection_company_id keeps the ones assigned to that company, maintenance_company_id the
     ones for the elevators it maintains, owner_id the ones for the owner's elevators; with
-    none, all of them. only_open leaves out the
-    completed ones. text matches part of the process number, the internal reference or the
-    address. with_inspection_company also loads the company that handles each request.
+    none, all of them. statuses keeps the ones in any of them, only_open leaves out the
+    completed ones. text matches part of the process number, the internal reference, the
+    address or the maintenance company's name. with_inspection_company also loads the
+    company that handles each request.
     """
     query = (
         select(InspectionRequest)
         .join(InspectionRequest.elevator)
+        .join(Elevator.maintenance_company)
         .options(
             joinedload(InspectionRequest.elevator).joinedload(Elevator.maintenance_company),
             joinedload(InspectionRequest.inspection),
         )
-        .order_by(InspectionRequest.status, InspectionRequest.submitted_at, InspectionRequest.id)
     )
+    if sort is not None and sort.field is not None:
+        column = getattr(InspectionRequest, sort.field)
+        order = column.desc() if sort.descending else column.asc()
+        query = query.order_by(order.nulls_last(), InspectionRequest.id)
+    else:
+        query = query.order_by(
+            InspectionRequest.status, InspectionRequest.submitted_at, InspectionRequest.id
+        )
     if inspection_company_id is not None:
         query = query.where(InspectionRequest.inspection_company_id == inspection_company_id)
     if maintenance_company_id is not None:
@@ -45,8 +55,8 @@ def list_requests(
         query = query.options(joinedload(InspectionRequest.inspection_company))
     if only_open:
         query = query.where(InspectionRequest.status != RequestStatus.COMPLETED)
-    if status is not None:
-        query = query.where(InspectionRequest.status == status)
+    if statuses:
+        query = query.where(InspectionRequest.status.in_(statuses))
     if text:
         pattern = f"%{_escape_like(text)}%"
         query = query.where(
@@ -54,15 +64,17 @@ def list_requests(
                 InspectionRequest.process_number.ilike(pattern, escape="\\"),
                 Elevator.internal_reference.ilike(pattern, escape="\\"),
                 Elevator.address.ilike(pattern, escape="\\"),
+                MaintenanceCompany.name.ilike(pattern, escape="\\"),
             )
         )
-    if recent is not None:
-        query = (
-            query.order_by(None)
-            .order_by(InspectionRequest.submitted_at.desc(), InspectionRequest.id.desc())
-            .limit(recent)
-        )
-    return list(db.scalars(query))
+    return query
+
+
+def count_by_status(db: Session, query: Select[InspectionRequest]) -> dict[RequestStatus, int]:
+    """How many of the query's requests are in each status, with every status present."""
+    requests = query.order_by(None).subquery()
+    rows = db.execute(select(requests.c.status, func.count()).group_by(requests.c.status))
+    return dict.fromkeys(RequestStatus, 0) | {row[0]: row[1] for row in rows}
 
 
 def _escape_like(text: str) -> str:

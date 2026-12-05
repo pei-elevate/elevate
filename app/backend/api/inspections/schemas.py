@@ -73,6 +73,17 @@ class RequestStatusOut(RequestOut):
     inspection_company: CompanyContact
 
 
+class RequestCountsOut(BaseModel):
+    """How many requests there are, in all and by status."""
+
+    total: int
+    by_status: dict[RequestStatus, int]
+
+    @classmethod
+    def of(cls, by_status: dict[RequestStatus, int]) -> Self:
+        return cls(total=sum(by_status.values()), by_status=by_status)
+
+
 class ScheduleRequest(BaseModel):
     """The date and time the inspection company sets for a request (Schedule Inspections)."""
 

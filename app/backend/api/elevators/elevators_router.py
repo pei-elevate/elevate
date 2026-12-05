@@ -3,20 +3,24 @@ from contextlib import contextmanager
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from api.accounts.models import User, UserRole
 from api.auth import require_role
 from api.database import get_db
 from api.elevators import views
+from api.elevators.models import CertificateStatus
 from api.elevators.schemas import (
+    ElevatorCountsOut,
+    ElevatorFilterOptionsOut,
     ElevatorInspectionOut,
     ElevatorNoticeOut,
     ElevatorOut,
     ElevatorSummaryOut,
 )
 from api.notices.models import Notice
+from api.pagination import Page, PageParams, SortParams, page_params, paginate_list, sort_params
 
 router = APIRouter(prefix="/elevators", tags=["elevators"])
 
@@ -36,9 +40,40 @@ def not_found() -> Generator[None]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Elevator not found") from None
 
 
-@router.get("", response_model=list[ElevatorSummaryOut])
-def list_elevators(db: Db, user: Viewer) -> list[ElevatorSummaryOut]:
-    return [ElevatorSummaryOut.from_view(v) for v in views.list_elevators(db, user, date.today())]
+@router.get("", response_model=Page[ElevatorSummaryOut])
+def list_elevators(
+    db: Db,
+    user: Viewer,
+    paging: Annotated[PageParams, Depends(page_params)],
+    sorting: Annotated[SortParams, Depends(sort_params(frozenset({"reference", "valid_until"})))],
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    status: Annotated[list[CertificateStatus] | None, Query()] = None,
+    parish: str | None = None,
+    company: int | None = None,
+    year: int | None = None,
+) -> Page[ElevatorSummaryOut]:
+    """The elevators the user may see that match the search and filters, one page at a time."""
+    filters = views.ElevatorFilters(q, status or [], parish, company, year)
+    matching = views.filter_elevators(views.list_elevators(db, user, date.today()), filters)
+    items, total = paginate_list(views.sort_elevators(matching, sorting), paging)
+    return Page(
+        items=[ElevatorSummaryOut.from_view(v) for v in items],
+        total=total,
+        page=paging.page,
+        size=paging.size,
+    )
+
+
+@router.get("/filters", response_model=ElevatorFilterOptionsOut)
+def filter_options(db: Db, user: Viewer) -> ElevatorFilterOptionsOut:
+    options = views.filter_options(views.list_elevators(db, user, date.today()))
+    return ElevatorFilterOptionsOut.model_validate(options, from_attributes=True)
+
+
+@router.get("/counts", response_model=ElevatorCountsOut)
+def counts(db: Db, user: Viewer) -> ElevatorCountsOut:
+    visible = views.list_elevators(db, user, date.today())
+    return ElevatorCountsOut(total=len(visible), by_status=views.count_by_status(visible))
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)

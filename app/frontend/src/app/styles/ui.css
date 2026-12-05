@@ -226,6 +226,10 @@
     display: none;
   }
 
+  .stacked table.fixed-columns {
+    min-width: 0;
+  }
+
   .stacked table,
   .stacked tbody,
   .stacked td {
@@ -274,6 +278,12 @@ table {
   border-collapse: collapse;
   text-align: left;
   font-size: 16px;
+}
+
+/* Colunas fixas das tabelas ordenáveis (DataTable): não mudam ao ordenar nem ao mudar de página. */
+table.fixed-columns {
+  table-layout: fixed;
+  min-width: var(--table-width);
 }
 
 th {

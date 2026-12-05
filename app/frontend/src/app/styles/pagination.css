@@ -56,3 +56,37 @@
 .pagination-footer {
   justify-content: flex-end;
 }
+
+/* Cabeçalhos ordenáveis (shared/ui/SortHeader.tsx). */
+.sort-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.sort-header:focus-visible {
+  outline: 2px solid var(--petrol);
+  outline-offset: 2px;
+}
+
+.sort-indicator {
+  /* Largura fixa: trocar ↕ por ▲ ou ▼ não alarga a coluna. */
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+th[aria-sort="ascending"] .sort-indicator,
+th[aria-sort="descending"] .sort-indicator {
+  color: var(--petrol);
+}

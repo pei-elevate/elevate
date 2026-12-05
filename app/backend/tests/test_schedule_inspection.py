@@ -127,7 +127,7 @@ def test_schedules_an_awaiting_request(client: TestClient, db: Session, requests
 def test_the_manager_sees_the_new_date(client: TestClient, requests: Requests):
     schedule(client, requests.awaiting, FUTURE, COMPANY_A)
 
-    listed = client.get("/api/inspections/requests", headers=MANAGER).json()
+    listed = client.get("/api/inspections/requests", headers=MANAGER).json()["items"]
     row = next(r for r in listed if r["id"] == requests.awaiting.id)
     assert (row["status"], row["scheduled_at"]) == ("scheduled", "2030-12-02T10:00:00")
 

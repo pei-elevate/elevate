@@ -1,9 +1,10 @@
-import { canViewElevators, detailId, detailPage } from '@/features/elevators/links';
+import { canViewElevators, detailPage } from '@/features/elevators/links';
 import type { Request } from '@/features/inspections/types';
 import { formatDate } from '@/shared/lib/dates';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { DataTable } from '@/shared/ui/DataTable';
+import type { SortState } from '@/shared/ui/SortHeader';
 import { Empty } from '@/shared/ui/Empty';
 import { Icon } from '@/shared/ui/Icon';
 import { usePrototype } from '@/app/state';
@@ -13,23 +14,37 @@ export function RequestTable({
   items,
   assigned = false,
   open = false,
+  unscheduled = false,
+  sort,
 }: {
   items: Request[];
   assigned?: boolean;
   open?: boolean;
+  /** Só pedidos ainda sem data: a data da inspeção não ordena nada. */
+  unscheduled?: boolean;
+  /** Ordenação no servidor: n.º de processo e data da inspeção. */
+  sort?: SortState;
 }) {
   const s = usePrototype();
   const download = useReportDownload();
 
   return (
     <DataTable
+      sort={sort}
       headers={[
-        'Processo / data',
+        { label: 'Processo / data', field: 'process_number' },
         'Ref. interna / DGE',
         'Morada / EMA',
         'Âmbito',
         'Estado',
-        ...(open ? [] : ['Data da inspeção', ...(assigned ? ['Ação'] : [])]),
+        ...(open
+          ? []
+          : [
+              unscheduled
+                ? 'Data da inspeção'
+                : { label: 'Data da inspeção', field: 'scheduled_at' },
+              ...(assigned ? ['Ação'] : []),
+            ]),
       ]}
     >
       {items.map((r) => {
@@ -46,12 +61,8 @@ export function RequestTable({
                 <button
                   className="text-button"
                   onClick={() =>
-                    s.go(
-                      detailPage(s.route.role),
-                      r.elevatorKey === undefined
-                        ? detailId(r.elevator, s.apiElevators)
-                        : String(r.elevatorKey),
-                    )
+                    // Os pedidos da API trazem o id do elevador; os de exemplo, só a referência.
+                    s.go(detailPage(s.route.role), String(r.elevatorKey ?? r.elevator))
                   }
                 >
                   {r.elevator}
@@ -78,13 +89,19 @@ export function RequestTable({
                 {assigned && (
                   <td>
                     {r.status === 'Por agendar' ? (
-                      <Button className="primary small" onClick={() => s.go('agendar', r.id)}>
+                      <Button
+                        className="primary small"
+                        onClick={() => s.go('agendar', String(r.key ?? r.id))}
+                      >
                         Agendar
                       </Button>
                     ) : r.status === 'Agendado' ? (
                       // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
                       <div className="row-actions">
-                        <Button className="primary small" onClick={() => s.go('resultado', r.id)}>
+                        <Button
+                          className="primary small"
+                          onClick={() => s.go('resultado', String(r.key ?? r.id))}
+                        >
                           Submeter resultado
                         </Button>
                       </div>

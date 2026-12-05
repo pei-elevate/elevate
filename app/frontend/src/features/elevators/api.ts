@@ -3,6 +3,8 @@ import { type ApiAssignedRequest, results, scopes } from '@/features/inspections
 import type { ElevatorNotice } from '@/features/notices/types';
 import type { PermitSummary } from '@/features/permits/api';
 import { ApiError, api } from '@/shared/api/client';
+import { withQuery } from '@/shared/api/page';
+import type { ListParams, Page } from '@/shared/api/page';
 import type { Role } from '@/shared/auth/roles';
 
 /** Registo de um elevador como o backend o devolve (`RegistrationOut`). */
@@ -195,8 +197,58 @@ export const noticeTypeLabels: Record<ApiElevatorNotice['type'], ElevatorNotice[
   inspection_required: 'Manual',
 };
 
-export function listElevators(role: Role) {
-  return api<ApiElevatorSummary[]>('/elevators', role);
+/** Uma página dos elevadores do perfil, com a pesquisa, os filtros e a ordenação dados. */
+export async function listElevators(
+  role: Role,
+  params: ListParams = {},
+  signal?: AbortSignal,
+): Promise<Page<Elevator>> {
+  const page = await api<Page<ApiElevatorSummary>>(withQuery('/elevators', params), role, {
+    signal,
+  });
+  return { ...page, items: page.items.map(toElevator) };
+}
+
+/** Valores que os filtros podem ter, entre os elevadores que o perfil vê. */
+export interface ElevatorFilterOptions {
+  parishes: string[];
+  companies: { id: number; name: string }[];
+  years: number[];
+}
+
+export async function getElevatorFilters(role: Role): Promise<ElevatorFilterOptions> {
+  const options = await api<{
+    parishes: string[];
+    maintenance_companies: { id: number; name: string }[];
+    years: number[];
+  }>('/elevators/filters', role);
+  return {
+    parishes: options.parishes,
+    companies: options.maintenance_companies,
+    years: options.years,
+  };
+}
+
+/** Quantos elevadores o perfil vê, ao todo e por estado (com os rótulos em português). */
+export interface ElevatorCounts {
+  total: number;
+  byStatus: Record<string, number>;
+}
+
+export async function getElevatorCounts(role: Role): Promise<ElevatorCounts> {
+  const counts = await api<{ total: number; by_status: Record<CertificateStatus, number> }>(
+    '/elevators/counts',
+    role,
+  );
+  return {
+    total: counts.total,
+    byStatus: Object.fromEntries(
+      Object.entries(counts.by_status).map(([k, n]) => [
+        certificateLabels[k as CertificateStatus],
+        n,
+      ]),
+    ),
+  };
 }
 
 export function getElevator(role: Role, id: number) {

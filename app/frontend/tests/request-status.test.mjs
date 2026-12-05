@@ -12,7 +12,6 @@ import {
   listRecentRequests,
   listRequests,
   loadRecentRequests,
-  loadRequests,
   toTrackedRequest,
 } from '@/features/inspections/api';
 
@@ -72,16 +71,51 @@ const requests = [
   apiRequest(),
 ];
 
-/** Responde aos pedidos de inspeção com `answer` (lista ou código de erro), aos elevadores
- * com `elevators`; o resto, vazio. */
+/** Página da API com os itens dados. */
+const pageOf = (items) => ({ items, total: items.length, page: 1, size: 10 });
+
+/** Contagens por estado de uma lista de pedidos da API. */
+function countsOf(items) {
+  const by_status = { awaiting_scheduling: 0, scheduled: 0, completed: 0 };
+  for (const r of items) by_status[r.status] += 1;
+  return { total: items.length, by_status };
+}
+
+/** Filtra como o servidor: os estados pedidos e, com open=true, sem os concluídos. */
+function filtered(items, query, field = 'status') {
+  const statuses = query.getAll('status');
+  return items.filter(
+    (r) =>
+      (!statuses.length || statuses.includes(r[field])) &&
+      (query.get('open') !== 'true' || r.status !== 'completed'),
+  );
+}
+
+const isRecent = (query) => query.get('sort') === 'submitted_at' && query.get('size') === '6';
+
+/**
+ * Responde aos pedidos de inspeção com `answer` (lista ou código de erro), aos elevadores com
+ * `elevators` e aos recentes do painel com `recent`, filtrando como o servidor; o resto, vazio.
+ */
 function stubApi(answer, elevators = () => [], recent = () => []) {
   const fetch = vi.fn(async (url) => {
-    const routes = {
-      '/api/inspections/requests?open=true': answer,
-      '/api/elevators': elevators,
-      '/api/inspections/requests?recent=6': recent,
+    const { pathname, searchParams: query } = new URL(String(url), 'http://x');
+    const lists = {
+      '/api/inspections/requests': () => {
+        const value = isRecent(query) ? recent() : answer();
+        return Array.isArray(value) && !isRecent(query) ? pageOf(filtered(value, query)) : value;
+      },
+      '/api/inspections/requests/counts': () => {
+        const value = answer();
+        return Array.isArray(value) ? countsOf(filtered(value, query)) : value;
+      },
+      '/api/elevators': () => {
+        const value = elevators();
+        return Array.isArray(value) ? pageOf(filtered(value, query, 'certificate_status')) : value;
+      },
     };
-    const value = String(url) in routes ? routes[String(url)]() : [];
+    let value = pathname in lists ? lists[pathname]() : [];
+    if (isRecent(query) && Array.isArray(value)) value = pageOf(value);
     return typeof value === 'number'
       ? new Response('{}', { status: value })
       : new Response(JSON.stringify(value), { status: 200 });
@@ -112,10 +146,9 @@ const main = () => document.querySelector('main').textContent;
 test('os pedidos são pedidos em nome do perfil', async () => {
   const fetch = stubApi(() => []);
 
-  await listRequests('manutencao');
+  await listRequests('manutencao', { open: 'true' });
 
   const [url, init] = fetch.mock.calls[0];
-  // Só os pedidos em aberto: os concluídos ficam no histórico de cada elevador.
   assert.equal(url, '/api/inspections/requests?open=true');
   assert.equal(init.headers['X-User-Id'], 'seed-maintenance');
 });
@@ -130,22 +163,15 @@ test('um pedido acompanhado traz a empresa de inspeção e o id do elevador', ()
   assert.equal(request.dge, 'DGE-99154');
 });
 
-test('a carga entrega os pedidos já convertidos', async () => {
-  stubApi(() => requests);
-  const onLoad = vi.fn();
-
-  loadRequests('gestor', onLoad, vi.fn());
-
-  await vi.waitFor(() => assert.equal(onLoad.mock.calls.length, 1));
-  assert.deepEqual(
-    onLoad.mock.calls[0][0].map((r) => r.status),
-    ['Por agendar', 'Agendado'],
-  );
-});
-
 test('a empresa de manutenção vê os pedidos da API e as visitas agendadas', async () => {
-  stubApi(() => requests);
+  const fetch = stubApi(() => requests);
   await mount('manutencao', '/inspecoes');
+
+  // A lista pede só os por agendar; as visitas, os agendados; os prazos, os que vão vencer.
+  const urls = fetch.mock.calls.map(([url]) => String(url));
+  assert.ok(urls.includes('/api/inspections/requests?page=1&size=10&status=awaiting_scheduling'));
+  assert.ok(urls.includes('/api/inspections/requests?page=1&size=5&status=scheduled'));
+  assert.ok(urls.includes('/api/elevators?page=1&size=5&status=due_soon'));
 
   // A tabela só mostra os que ainda não estão agendados.
   assert.match(main(), /2026\/0388/);
@@ -177,6 +203,49 @@ test('o gestor vê o aviso de erro e pode tentar de novo', async () => {
   assert.doesNotMatch(main(), /Não foi possível carregar/);
   assert.match(main(), /2026\/0388/);
   assert.match(main(), /2026\/0341/);
+});
+
+/** Pedidos de `/inspections/requests` (sem os recentes), como URLSearchParams. */
+const requestCalls = (fetch) =>
+  fetch.mock.calls
+    .map(([url]) => new URL(String(url), 'http://x'))
+    .filter((u) => u.pathname === '/api/inspections/requests' && !isRecent(u.searchParams))
+    .map((u) => u.searchParams);
+
+async function press(label) {
+  const button = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent.trim() === label,
+  );
+  assert.ok(button, `botão «${label}» em falta`);
+  act(() => button.click());
+  await settle();
+}
+
+test('o gestor pede só os pedidos em aberto, e o separador escreve o estado', async () => {
+  const fetch = stubApi(() => requests);
+  const router = await mount('gestor', '/pedidos');
+
+  assert.equal(requestCalls(fetch).at(-1).get('open'), 'true');
+  assert.equal(requestCalls(fetch).at(-1).get('status'), null);
+
+  await press('Por agendar');
+  assert.equal(router.state.location.search, '?status=awaiting_scheduling');
+  const last = requestCalls(fetch).at(-1);
+  assert.equal(last.get('open'), 'true');
+  assert.equal(last.get('status'), 'awaiting_scheduling');
+  assert.match(main(), /2026\/0388/);
+  assert.doesNotMatch(main(), /2026\/0341/);
+});
+
+test('o gestor ordena pela data da inspeção', async () => {
+  const fetch = stubApi(() => requests);
+  await mount('gestor', '/pedidos');
+
+  await press('Data da inspeção↕');
+  assert.equal(requestCalls(fetch).at(-1).get('sort'), 'scheduled_at');
+  assert.equal(requestCalls(fetch).at(-1).get('dir'), 'asc');
+  await press('Data da inspeção▲');
+  assert.equal(requestCalls(fetch).at(-1).get('dir'), 'desc');
 });
 
 test('a referência num pedido abre a ficha pelo id que vem com o pedido', async () => {
@@ -267,7 +336,7 @@ test('o painel pede os pedidos mais recentes, com os concluídos', async () => {
   await listRecentRequests('proprietario');
 
   const [url, init] = fetch.mock.calls[0];
-  assert.equal(url, '/api/inspections/requests?recent=6');
+  assert.equal(url, '/api/inspections/requests?dir=desc&size=6&sort=submitted_at');
   assert.equal(init.headers['X-User-Id'], 'seed-owner');
 });
 

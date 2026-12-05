@@ -52,7 +52,6 @@ test('regras do protótipo', () => {
     'function',
     'Os formulários devem validar os dados antes de alterar o protótipo',
   );
-  assert.equal(typeof data.filterElevators, 'function');
   assert.equal(
     data.validateSubmission(
       'registar',
@@ -110,45 +109,7 @@ test('regras do protótipo', () => {
     data.validateSubmission('agendar', { date: '2026-10-20', time: '10:00' }, null, '2026-10-19'),
     {},
   );
-  assert.deepEqual(
-    data
-      .filterElevators(
-        [
-          {
-            id: 'PRC-1',
-            owner: 'Condomínio da Ria',
-            address: 'Rua da Saúde',
-            status: 'Válida',
-            parish: 'Esgueira',
-            company: 'Elevar',
-            entryDate: '2026-01-01',
-          },
-        ],
-        'saude',
-        'Válida',
-      )
-      .map((e) => e.id),
-    ['PRC-1'],
-  );
-  assert.equal(
-    data.filterElevators(
-      [
-        {
-          id: 'PRC-1',
-          owner: 'Ria',
-          address: 'Rua A',
-          status: 'Válida',
-          parish: 'Esgueira',
-          company: 'Elevar',
-          entryDate: '2026-01-01',
-        },
-      ],
-      '',
-      'Reprovada',
-    ).length,
-    0,
-  );
-  console.log('Validação de formulários, ficheiros, datas e pesquisa: OK');
+  console.log('Validação de formulários, ficheiros e datas: OK');
   assert.equal(
     typeof data.decideRegistration,
     'function',

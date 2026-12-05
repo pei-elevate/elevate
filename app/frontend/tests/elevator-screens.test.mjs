@@ -111,12 +111,28 @@ const notices = [
   },
 ];
 
-/** fetch simulado: cada caminho da API responde com o corpo dado, ou com o estado se for número. */
+/** Página da API com todos os itens dados. */
+const pageOf = (items) => ({ items, total: items.length, page: 1, size: 10 });
+
+/** Contagens por estado de uma lista de elevadores da API. */
+function countsOf(items) {
+  const by_status = { valid: 0, due_soon: 0, overdue: 0, failed: 0, not_inspected: 0 };
+  for (const e of items) by_status[e.certificate_status] += 1;
+  return { total: items.length, by_status };
+}
+
+/**
+ * fetch simulado: cada caminho da API (sem a query string) responde com o corpo dado, ou com o
+ * estado se for número. As listas paginadas que venham como array vão numa página.
+ */
 function stubApi(routes) {
   const fetch = vi.fn(async (url) => {
-    const path = String(url).replace(/^\/api/, '');
+    const path = String(url)
+      .replace(/^\/api/, '')
+      .split('?')[0];
     const answer = path in routes ? routes[path] : [];
-    const value = typeof answer === 'function' ? answer() : answer;
+    let value = typeof answer === 'function' ? answer(String(url)) : answer;
+    if (paged.includes(path) && Array.isArray(value)) value = pageOf(value);
     return typeof value === 'number'
       ? new Response(JSON.stringify({ detail: 'erro' }), { status: value })
       : new Response(JSON.stringify(value), { status: 200 });
@@ -125,8 +141,21 @@ function stubApi(routes) {
   return fetch;
 }
 
+const paged = ['/elevators', '/inspections/requests', '/inspections/assigned'];
+
+const filterOptions = {
+  parishes: ['Esgueira', 'Glória e Vera Cruz'],
+  maintenance_companies: [
+    { id: 2, name: 'Ascende, Lda.' },
+    { id: 1, name: 'Elevar, Lda.' },
+  ],
+  years: [2026, 2024],
+};
+
 const api = {
   '/elevators': list,
+  '/elevators/counts': countsOf(list),
+  '/elevators/filters': filterOptions,
   '/elevators/1': detail,
   '/elevators/1/inspections': inspections,
   '/elevators/1/notices': notices,
@@ -211,21 +240,152 @@ test('a EMA vê as métricas da sua lista', async () => {
   assert.match(main(), /Reprovados1/);
 });
 
-test('o gestor filtra a lista da API', async () => {
-  stubApi(api);
-  await mount('gestor', '/cadastro');
+/** Pedidos de `/elevators` (a lista) que o fetch simulado recebeu, como URLSearchParams. */
+const listCalls = (fetch) =>
+  fetch.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => /^\/api\/elevators(\?|$)/.test(url))
+    .map((url) => new URL(url, 'http://x').searchParams);
+
+function choose(label, value) {
+  const select = [...document.querySelectorAll('label.filter')]
+    .find((l) => l.textContent.startsWith(label))
+    ?.querySelector('select');
+  assert.ok(select, `filtro «${label}» em falta`);
+  act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+function type(value) {
+  const input = document.querySelector('main input[type="search"]');
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('os filtros do gestor seguem para a API', async () => {
+  const fetch = stubApi({
+    ...api,
+    '/elevators': (url) => (url.includes('status=failed') ? [list[1]] : list),
+  });
+  const { router } = await mount('gestor', '/cadastro');
 
   assert.match(main(), /2024\/0611/);
-  const status = [...document.querySelectorAll('select')].find((s) =>
-    [...s.options].some((o) => o.value === 'Reprovada'),
+  // As opções vêm do endpoint dos filtros, e não da página carregada.
+  const parishes = [...document.querySelectorAll('label.filter')]
+    .find((l) => l.textContent.startsWith('Freguesia'))
+    .querySelectorAll('option');
+  assert.deepEqual(
+    [...parishes].map((o) => o.textContent),
+    ['Todas', 'Esgueira', 'Glória e Vera Cruz'],
   );
-  act(() => {
-    status.value = 'Reprovada';
-    status.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+
+  choose('Estado', 'failed');
   await settle();
-  assert.match(main(), /1 de 2 elevadores/);
-  assert.doesNotMatch(main(), /01\.05\.0079/);
+  choose('Freguesia', 'Esgueira');
+  await settle();
+  choose('Empresa', '2');
+  await settle();
+  choose('Ano', '2024');
+  await settle();
+
+  const last = listCalls(fetch).at(-1);
+  assert.equal(last.get('status'), 'failed');
+  assert.equal(last.get('parish'), 'Esgueira');
+  assert.equal(last.get('company'), '2');
+  assert.equal(last.get('year'), '2024');
+  assert.equal(router.state.location.search, '?status=failed&parish=Esgueira&company=2&year=2024');
+  // Continua no ecrã do gestor (o perfil não se perde ao mudar o URL).
+  assert.match(main(), /Elevadores registados/);
+
+  await click('Limpar filtros');
+  assert.equal(router.state.location.search, '');
+});
+
+test('a pesquisa só segue para a API depois de uma pausa', async () => {
+  const fetch = stubApi(api);
+  await mount('proprietario', '/elevadores');
+  const before = listCalls(fetch).length;
+
+  await click('Pesquisar');
+  type('r');
+  type('ru');
+  type('rua');
+  await settle();
+  assert.equal(listCalls(fetch).length, before);
+
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+  await settle();
+  assert.equal(listCalls(fetch).length, before + 1);
+  assert.equal(listCalls(fetch).at(-1).get('q'), 'rua');
+});
+
+test('o cabeçalho «Válido até» ordena pela validade', async () => {
+  const fetch = stubApi(api);
+  await mount('proprietario', '/elevadores');
+
+  const header = () =>
+    [...document.querySelectorAll('th')].find((th) => th.textContent.startsWith('Válido até'));
+  await click('Válido até↕');
+  assert.equal(header().getAttribute('aria-sort'), 'ascending');
+  assert.equal(listCalls(fetch).at(-1).get('sort'), 'valid_until');
+  assert.equal(listCalls(fetch).at(-1).get('dir'), 'asc');
+
+  await click('Válido até▲');
+  assert.equal(header().getAttribute('aria-sort'), 'descending');
+  assert.equal(listCalls(fetch).at(-1).get('dir'), 'desc');
+});
+
+test('as métricas da EMA vêm das contagens', async () => {
+  stubApi({
+    ...api,
+    '/elevators/counts': {
+      total: 40,
+      by_status: { valid: 30, due_soon: 4, overdue: 2, failed: 3, not_inspected: 1 },
+    },
+  });
+  await mount('manutencao', '/elevadores');
+
+  assert.match(main(), /Elevadores40/);
+  assert.match(main(), /A vencer4/);
+  assert.match(main(), /Em atraso2/);
+  assert.match(main(), /Reprovados3/);
+});
+
+test('os filtros vêm do URL ao abrir a página', async () => {
+  const fetch = stubApi(api);
+  await mount('gestor', '/cadastro?status=overdue&parish=Esgueira&page=abc&sort=owner');
+
+  const first = listCalls(fetch)[0];
+  assert.equal(first.get('status'), 'overdue');
+  assert.equal(first.get('parish'), 'Esgueira');
+  assert.equal(first.get('page'), '1');
+  assert.equal(first.get('sort'), null);
+  const status = [...document.querySelectorAll('label.filter')]
+    .find((l) => l.textContent.startsWith('Estado'))
+    .querySelector('select');
+  assert.equal(status.value, 'overdue');
+});
+
+test('a página seguinte pede a página 2 ao servidor', async () => {
+  const many = Array.from({ length: 10 }, (_, i) =>
+    summary({ id: 100 + i, internal_reference: `02.01.${String(i).padStart(4, '0')}` }),
+  );
+  const fetch = stubApi({
+    ...api,
+    '/elevators': () => ({ items: many, total: 25, page: 1, size: 10 }),
+    '/elevators/counts': { ...countsOf(many), total: 30 },
+  });
+  await mount('proprietario', '/elevadores');
+
+  assert.match(main(), /1–10 de 25/);
+  assert.match(main(), /25 de 30 elevadores/);
+  await click('Página seguinte');
+  assert.equal(listCalls(fetch).at(-1).get('page'), '2');
 });
 
 test('a ficha do gestor mostra os dados, as inspeções e os avisos', async () => {
@@ -311,7 +471,7 @@ test('as reprovadas e os pedidos abrem a ficha pelo id da API', async () => {
 test('a referência num pedido abre a ficha pelo id da API', async () => {
   stubApi({
     ...api,
-    '/inspections/requests?open=true': [
+    '/inspections/requests': [
       {
         id: 1,
         process_number: '2026/0362',
@@ -334,4 +494,54 @@ test('a referência num pedido abre a ficha pelo id da API', async () => {
 
   await click('01.05.0231');
   assert.equal(router.state.location.pathname, '/historico/5');
+});
+
+test('o painel do gestor pede só cinco elevadores e as contagens', async () => {
+  const fetch = stubApi(api);
+  await mount('gestor', '/painel');
+
+  const lists = listCalls(fetch);
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].get('size'), '5');
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/elevators/counts'));
+  assert.match(main(), /Inspeções reprovadas1/);
+});
+
+test('o painel do proprietário pagina no servidor e conta pelo servidor', async () => {
+  const fetch = stubApi({
+    ...api,
+    '/elevators/counts': { ...countsOf(list), total: 12 },
+  });
+  await mount('proprietario', '/painel');
+
+  assert.match(main(), /Elevadores registados12/);
+  assert.equal(listCalls(fetch).at(-1).get('size'), '10');
+});
+
+test('as reprovadas abrem a ficha procurando o elevador pela referência', async () => {
+  const fetch = stubApi(api);
+  const { router } = await mount('gestor', '/reprovadas');
+  // A página não carrega a lista toda dos elevadores.
+  assert.equal(listCalls(fetch).length, 0);
+
+  await click('Consultar 01.05.0231');
+  await settle();
+  assert.equal(listCalls(fetch).at(-1).get('q'), '01.05.0231');
+  assert.equal(router.state.location.pathname, '/historico/5');
+});
+
+test('o campo de pesquisa mantém o foco enquanto se escreve', async () => {
+  stubApi(api);
+  await mount('proprietario', '/elevadores');
+
+  await click('Pesquisar');
+  const input = document.querySelector('main input[type="search"]');
+  input.focus();
+  type('r');
+  type('ru');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+  await settle();
+
+  assert.equal(document.activeElement, document.querySelector('main input[type="search"]'));
+  assert.equal(document.querySelector('main input[type="search"]').value, 'ru');
 });

@@ -1,48 +1,78 @@
+import { useEffect, useState } from 'react';
 import { ElevatorTable } from '@/features/elevators/ElevatorTable';
 import { ElevatorsState } from '@/features/elevators/ElevatorsState';
 import { registrationStatusLabels } from '@/features/elevators/registration';
 import { RecentRequests } from '@/features/inspections/RecentRequests';
-import { defaultElevatorFilters, filterElevators } from '@/features/elevators/rules';
-import type { ElevatorFilters } from '@/features/elevators/types';
+import {
+  certificateLabels,
+  getElevatorCounts,
+  getElevatorFilters,
+  listElevators,
+  load,
+} from '@/features/elevators/api';
+import type { ElevatorCounts, ElevatorFilterOptions } from '@/features/elevators/api';
+import { useServerList } from '@/shared/lib/useServerList';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { Metric } from '@/shared/ui/Metric';
-import { Pagination, usePagination } from '@/shared/ui/Pagination';
+import { Pagination, ServerPagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Search } from '@/shared/ui/Search';
 import { Select } from '@/shared/ui/Select';
 import { usePrototype } from '@/app/state';
 
+const statusOptions = Object.entries(certificateLabels).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+const listOptions = {
+  allowed: {
+    status: Object.keys(certificateLabels),
+    sort: ['reference', 'valid_until'],
+    dir: ['asc', 'desc'],
+    year: /^\d{4}$/,
+    company: /^\d+$/,
+  },
+};
+
+const single = (value: string | string[] | undefined) =>
+  (Array.isArray(value) ? value[0] : value) ?? '';
+
 export function ElevatorsPage() {
   const s = usePrototype();
-  const filters = s.elevatorFilters[s.route.role] || defaultElevatorFilters;
-  const { query, status, parish, company, year } = filters;
-  const updateFilters = (changes: Partial<ElevatorFilters>) => {
-    s.setElevatorFilters((previous) => ({
-      ...previous,
-      [s.route.role]: { ...defaultElevatorFilters, ...previous[s.route.role], ...changes },
-    }));
-  };
-  const setQuery = (query: string) => updateFilters({ query });
-  const setStatus = (status: string) => updateFilters({ status });
-  const setParish = (parish: string) => updateFilters({ parish });
-  const setCompany = (company: string) => updateFilters({ company });
-  const setYear = (year: string) => updateFilters({ year });
-  const owner = s.route.role === 'proprietario',
-    manager = s.route.role === 'gestor';
-  // O backend já só devolve os elevadores do perfil.
-  const base = s.apiElevators ?? [];
-  const items = filterElevators(base, query, status).filter(
-    (e) =>
-      (parish === 'Todas' || e.parish === parish) &&
-      (company === 'Todas' || e.company === company) &&
-      (year === 'Todos' || e.entryDate.startsWith(year)),
+  const role = s.route.role;
+  const owner = role === 'proprietario',
+    manager = role === 'gestor';
+  // O servidor pesquisa, filtra, ordena e pagina; a página só guarda a página atual.
+  const list = useServerList((params, signal) => listElevators(role, params, signal), listOptions);
+  const { params, setParam } = list;
+  const query = single(params.q);
+  const setQuery = (q: string) => setParam('q', q);
+  // Opções dos filtros do gestor, entre todos os elevadores que vê (não só os da página).
+  const [options, setOptions] = useState<ElevatorFilterOptions | null>(null);
+  useEffect(() => {
+    if (!manager) return;
+    return load(
+      () => getElevatorFilters(role),
+      setOptions,
+      () => setOptions(null),
+    );
+  }, [role, manager]);
+  // Totais do âmbito do perfil, para as métricas e o rodapé.
+  const [counts, setCounts] = useState<ElevatorCounts | null>(null);
+  useEffect(
+    () =>
+      load(
+        () => getElevatorCounts(role),
+        setCounts,
+        () => setCounts(null),
+      ),
+    [role],
   );
-  const clear = () => updateFilters(defaultElevatorFilters);
   // Só a empresa de manutenção os tem (o backend devolve apenas os que ela submeteu).
   const submitted = s.submittedRegistrations ?? [];
-  const elevatorPages = usePagination(items, { reset: JSON.stringify(filters) });
   const submittedPages = usePagination(submitted);
 
   return (
@@ -59,13 +89,13 @@ export function ElevatorsPage() {
       />
       {!owner && !manager && (
         <section className="metrics">
-          <Metric label="Elevadores" value={base.length} description="Em manutenção" />
+          <Metric label="Elevadores" value={counts?.total ?? 0} description="Em manutenção" />
           {['A vencer', 'Em atraso', 'Reprovada'].map((st) => (
             <Metric
               key={st}
               tone={st === 'A vencer' ? 'yellow' : 'red'}
               label={st === 'Reprovada' ? 'Reprovados' : st}
-              value={base.filter((e) => e.status === st).length}
+              value={counts?.byStatus[st] ?? 0}
               description={
                 st === 'A vencer'
                   ? 'Prazo próximo do fim'
@@ -98,46 +128,65 @@ export function ElevatorsPage() {
           <div className="filters">
             <Select
               label="Estado"
-              value={status}
-              onChange={setStatus}
-              options={['Todos', 'Válida', 'A vencer', 'Em atraso', 'Reprovada']}
+              value={single(params.status)}
+              onChange={(v) => setParam('status', v)}
+              options={[{ value: '', label: 'Todos' }, ...statusOptions]}
             />
             <Select
               label="Freguesia"
-              value={parish}
-              onChange={setParish}
-              options={['Todas', ...new Set(base.map((e) => e.parish))]}
+              value={single(params.parish)}
+              onChange={(v) => setParam('parish', v)}
+              options={[
+                { value: '', label: 'Todas' },
+                ...(options?.parishes ?? []).map((p) => ({ value: p, label: p })),
+              ]}
             />
             <Select
               label="Ano do processo"
-              value={year}
-              onChange={setYear}
-              options={['Todos', ...new Set(base.map((e) => e.entryDate.slice(0, 4)))]}
+              value={single(params.year)}
+              onChange={(v) => setParam('year', v)}
+              options={[
+                { value: '', label: 'Todos' },
+                ...(options?.years ?? []).map((y) => ({ value: String(y), label: String(y) })),
+              ]}
             />
             <Select
               label="Empresa de manutenção"
-              value={company}
-              onChange={setCompany}
-              options={['Todas', ...new Set(base.map((e) => e.company))]}
+              value={single(params.company)}
+              onChange={(v) => setParam('company', v)}
+              options={[
+                { value: '', label: 'Todas' },
+                ...(options?.companies ?? []).map((c) => ({ value: String(c.id), label: c.name })),
+              ]}
             />
             <Search value={query} onChange={setQuery} />
-            <button className="text-button clear-filters" onClick={clear}>
+            <button className="text-button clear-filters" onClick={list.clearFilters}>
               Limpar filtros
             </button>
           </div>
         )}
-        {s.apiElevators && !s.apiElevatorsError ? (
+        {list.items && !list.error ? (
           <>
-            <ElevatorTable items={elevatorPages.items} registry={manager} />
+            <ElevatorTable
+              items={list.items}
+              registry={manager}
+              sort={{ sort: single(params.sort), dir: single(params.dir), onSort: list.setSort }}
+            />
             <div className="panel-footer">
-              <span>
-                {items.length} de {base.length} elevadores
+              <span role="status">
+                {counts ? `${list.total} de ${counts.total}` : list.total} elevadores
               </span>
-              <Pagination pagination={elevatorPages} />
+              <ServerPagination
+                page={list.page}
+                pages={list.pages}
+                size={list.size}
+                total={list.total}
+                onChange={list.setPage}
+              />
             </div>
           </>
         ) : (
-          <ElevatorsState error={s.apiElevatorsError} onRetry={s.reloadApiElevators} />
+          <ElevatorsState error={list.error} onRetry={list.reload} />
         )}
       </Panel>
       {!owner && !manager && <RecentRequests page="inspecoes" />}

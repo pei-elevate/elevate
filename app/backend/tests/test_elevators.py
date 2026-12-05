@@ -181,12 +181,12 @@ def make_inspection(
 
 def references(response) -> list[str]:
     assert response.status_code == 200, response.text
-    return [e["internal_reference"] for e in response.json()]
+    return [e["internal_reference"] for e in response.json()["items"]]
 
 
 def by_reference(response, reference: str) -> dict:
     assert response.status_code == 200, response.text
-    return next(e for e in response.json() if e["internal_reference"] == reference)
+    return next(e for e in response.json()["items"] if e["internal_reference"] == reference)
 
 
 # List
@@ -216,7 +216,9 @@ def test_manager_sees_all_approved(client: TestClient, world: World):
 def test_user_without_entity_sees_nothing(client: TestClient, db: Session, world: World):
     db.add(User(external_id="lost", name="lost", email="lost@ex.pt", role=UserRole.OWNER))
     db.flush()
-    assert client.get(URL, headers={"X-User-Id": "lost"}).json() == []
+    page = client.get(URL, headers={"X-User-Id": "lost"}).json()
+    assert page["items"] == []
+    assert page["total"] == 0
 
 
 @pytest.mark.parametrize("user", ["urban", "inspection"])
@@ -570,6 +572,223 @@ def test_histories_of_pending_are_404(client: TestClient, world: World, history)
     response = client.get(f"{detail_url(world, 'pending')}/{history}", headers=MANAGER)
     assert response.status_code == 404
     assert response.json() == {"detail": "Elevator not found"}
+
+
+# Search and filter (ELEV-64)
+
+
+def add_elevator(db: Session, world: World, reference: str, **fields) -> Elevator:
+    values = {
+        "owner_id": world.owner_a.id,
+        "maintenance_company_id": world.maintenance_a.id,
+        "address": f"Rua {reference}",
+        "postal_code": "3810-000",
+        "parish": "Glória e Vera Cruz",
+        "service_date": date(2015, 1, 1),
+        "registration_status": RegistrationStatus.APPROVED,
+    } | fields
+    elevator = Elevator(internal_reference=reference, **values)
+    db.add(elevator)
+    db.flush()
+    return elevator
+
+
+def page_of(response) -> dict:
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_list_is_a_page_with_total(client: TestClient, db: Session, world: World):
+    for i in range(8):
+        add_elevator(db, world, f"02.01.{i:04}")
+    page = page_of(client.get(URL, params={"size": 5, "page": 3}, headers=MANAGER))
+    assert len(page["items"]) == 2
+    assert (page["total"], page["page"], page["size"]) == (12, 3, 5)
+
+
+def test_default_page_size_is_10(client: TestClient, db: Session, world: World):
+    for i in range(8):
+        add_elevator(db, world, f"02.01.{i:04}")
+    page = page_of(client.get(URL, headers=MANAGER))
+    assert len(page["items"]) == 10
+    assert page["total"] == 12
+    assert page["size"] == 10
+
+
+@pytest.mark.parametrize("params", [{"size": 0}, {"size": 101}, {"page": 0}, {"q": "x" * 101}])
+def test_invalid_page_params_are_422(client: TestClient, world: World, params):
+    assert client.get(URL, params=params, headers=MANAGER).status_code == 422
+
+
+def test_search_ignores_accents_and_case(client: TestClient, db: Session, world: World):
+    add_elevator(db, world, "02.01.0001", address="Rua de São Bento")
+    assert references(client.get(URL, params={"q": "sao BENTO"}, headers=MANAGER)) == ["02.01.0001"]
+
+
+def test_search_matches_owner_and_company_names(client: TestClient, world: World):
+    assert references(client.get(URL, params={"q": "beringela"}, headers=MANAGER)) == [
+        "01.05.0112",
+        "01.05.0247",
+    ]
+    assert references(client.get(URL, params={"q": "ascende"}, headers=MANAGER)) == ["01.05.0247"]
+
+
+def test_search_matches_reference_dge_building_and_process(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    make_request(db, world.elevators["01.05.0154"], "2026/0777", in_force, datetime(2026, 1, 1))
+    for q, expected in [
+        ("0247", ["01.05.0247"]),
+        ("dge-10079", ["01.05.0079"]),
+        ("bloco a", ["01.05.0079"]),
+        ("2026/0777", ["01.05.0154"]),
+    ]:
+        assert references(client.get(URL, params={"q": q}, headers=MANAGER)) == expected, q
+
+
+def test_filter_by_certificate_status_repeatable(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    past = date.today() - timedelta(days=1)
+    make_inspection(
+        db, world.elevators["01.05.0079"], "1", in_force, date(2020, 1, 1),
+        InspectionResult.APPROVED, past,
+    )  # fmt: skip
+    make_inspection(
+        db, world.elevators["01.05.0112"], "2", in_force, date(2025, 1, 1),
+        InspectionResult.FAILED,
+    )  # fmt: skip
+    make_inspection(
+        db, world.elevators["01.05.0154"], "3", in_force, date(2026, 1, 1),
+        InspectionResult.APPROVED, date.today() + timedelta(days=400),
+    )  # fmt: skip
+    response = client.get(f"{URL}?status=overdue&status=failed", headers=MANAGER)
+    assert references(response) == ["01.05.0079", "01.05.0112"]
+
+
+def test_filter_by_parish_company_and_year(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    add_elevator(db, world, "02.01.0001", parish="Esgueira")
+    add_elevator(db, world, "02.01.0002", parish="Esgueira")
+    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
+    make_request(db, world.elevators["01.05.0247"], "2026/1", in_force, datetime(2026, 3, 1))
+
+    assert references(client.get(URL, params={"parish": "Esgueira"}, headers=MANAGER)) == [
+        "02.01.0001",
+        "02.01.0002",
+    ]
+    company = world.maintenance_b.id
+    assert references(client.get(URL, params={"company": company}, headers=MANAGER)) == [
+        "01.05.0247"
+    ]
+    assert references(client.get(URL, params={"year": 2025}, headers=MANAGER)) == ["01.05.0079"]
+
+
+def test_sort_by_valid_until_desc_puts_uninspected_last(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    make_inspection(
+        db, world.elevators["01.05.0247"], "1", in_force, date(2025, 1, 1),
+        InspectionResult.APPROVED, date(2027, 1, 1),
+    )  # fmt: skip
+    make_inspection(
+        db, world.elevators["01.05.0112"], "2", in_force, date(2025, 1, 1),
+        InspectionResult.APPROVED, date(2028, 1, 1),
+    )  # fmt: skip
+    for direction, expected in [
+        ("desc", ["01.05.0112", "01.05.0247", "01.05.0079", "01.05.0154"]),
+        ("asc", ["01.05.0247", "01.05.0112", "01.05.0079", "01.05.0154"]),
+    ]:
+        params = {"sort": "valid_until", "dir": direction}
+        assert references(client.get(URL, params=params, headers=MANAGER)) == expected
+
+
+def test_sort_by_reference_desc(client: TestClient, world: World):
+    params = {"sort": "reference", "dir": "desc"}
+    assert references(client.get(URL, params=params, headers=MANAGER)) == [
+        "01.05.0247",
+        "01.05.0154",
+        "01.05.0112",
+        "01.05.0079",
+    ]
+
+
+def test_unknown_sort_is_422(client: TestClient, world: World):
+    assert client.get(URL, params={"sort": "owner"}, headers=MANAGER).status_code == 422
+
+
+def test_unknown_status_is_422(client: TestClient, world: World):
+    assert client.get(URL, params={"status": "foo"}, headers=MANAGER).status_code == 422
+
+
+def test_owner_only_sees_own_even_when_searching_other_reference(client: TestClient, world: World):
+    page = page_of(client.get(URL, params={"q": "0247"}, headers=OWNER_A))
+    assert page["total"] == 0
+    assert page["items"] == []
+
+
+# Filter options and counts (ELEV-64)
+
+
+def test_filter_options_only_from_scope(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    add_elevator(db, world, "02.01.0001", parish="Esgueira")
+    add_elevator(
+        db, world, "02.01.0002", parish="Aradas", maintenance_company_id=world.maintenance_b.id
+    )
+    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
+    make_request(db, world.elevators["01.05.0154"], "2026/1", in_force, datetime(2026, 3, 1))
+    make_request(db, world.elevators["01.05.0247"], "2024/1", in_force, datetime(2024, 3, 1))
+
+    response = client.get(f"{URL}/filters", headers=MAINTENANCE_A)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "parishes": ["Esgueira", "Glória e Vera Cruz"],
+        "maintenance_companies": [{"id": world.maintenance_a.id, "name": "Elevar, Lda."}],
+        "years": [2026, 2025],
+    }
+
+    manager = client.get(f"{URL}/filters", headers=MANAGER).json()
+    assert manager["parishes"] == ["Aradas", "Esgueira", "Glória e Vera Cruz"]
+    assert [c["name"] for c in manager["maintenance_companies"]] == [
+        "Ascende, Lda.",
+        "Elevar, Lda.",
+    ]
+    assert manager["years"] == [2026, 2025, 2024]
+
+
+def test_counts_cover_every_status(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    make_inspection(
+        db, world.elevators["01.05.0112"], "2", in_force, date(2025, 1, 1),
+        InspectionResult.FAILED,
+    )  # fmt: skip
+    response = client.get(f"{URL}/counts", headers=MANAGER)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "total": 4,
+        "by_status": {
+            "valid": 0,
+            "due_soon": 0,
+            "overdue": 0,
+            "failed": 1,
+            "not_inspected": 3,
+        },
+    }
+
+
+def test_counts_scoped_for_owner(client: TestClient, world: World):
+    counts = client.get(f"{URL}/counts", headers=OWNER_B).json()
+    assert counts["total"] == 2
+    assert sum(counts["by_status"].values()) == 2
+
+
+@pytest.mark.parametrize("path", ["filters", "counts"])
+def test_options_and_counts_forbidden_for_other_roles(client: TestClient, world: World, path):
+    assert client.get(f"{URL}/{path}", headers={"X-User-Id": "inspection"}).status_code == 403
 
 
 def test_the_history_rejects_a_request_without_an_inspection():

@@ -1,17 +1,30 @@
+import { listAssignedRequests } from '@/features/inspections/api';
 import { RequestTable } from '@/features/inspections/RequestTable';
+import type { ListParams } from '@/shared/api/page';
+import { useServerList } from '@/shared/lib/useServerList';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
-import { Pagination, usePagination } from '@/shared/ui/Pagination';
+import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { usePrototype } from '@/app/state';
 
+const options = {
+  fixed: { status: 'awaiting_scheduling' },
+  // Nenhum pedido por agendar tem data da inspeção: ordenar por ela não mudava nada.
+  allowed: { sort: ['process_number', 'submitted_at'], dir: ['asc', 'desc'] },
+};
+
 // Ponto de partida do menu «Agendar»: os pedidos atribuídos (da API) que ainda não têm data.
+// Depois de agendar, o formulário volta aqui e a página monta de novo, por isso a lista é
+// pedida outra vez e o pedido agendado já não aparece.
 export function SchedulePage() {
   const s = usePrototype();
-  const loading = !s.assignedRequests && !s.assignedError;
-  const items = (s.assignedRequests ?? []).filter((r) => r.status === 'Por agendar');
-  const pages = usePagination(items);
+  const role = s.route.role;
+  const list = useServerList(
+    (params: ListParams, signal: AbortSignal) => listAssignedRequests(role, params, signal),
+    options,
+  );
 
   return (
     <>
@@ -19,23 +32,35 @@ export function SchedulePage() {
         title="Agendar inspeções"
         description="Escolha um pedido e defina a data e a hora da inspeção."
       />
-      {s.assignedError && (
-        <Banner
-          tone="warning"
-          action={<Button onClick={s.reloadAssignedRequests}>Tentar novamente</Button>}
-        >
+      {list.error && (
+        <Banner tone="warning" action={<Button onClick={list.reload}>Tentar novamente</Button>}>
           Não foi possível carregar os pedidos atribuídos.
         </Banner>
       )}
       <Panel>
-        {loading ? (
-          <p role="status">A carregar pedidos…</p>
+        {!list.items ? (
+          !list.error && <p role="status">A carregar pedidos…</p>
         ) : (
-          <RequestTable items={pages.items} assigned />
+          <RequestTable
+            items={list.items}
+            assigned
+            unscheduled
+            sort={{
+              sort: typeof list.params.sort === 'string' ? list.params.sort : undefined,
+              dir: typeof list.params.dir === 'string' ? list.params.dir : undefined,
+              onSort: list.setSort,
+            }}
+          />
         )}
         <div className="panel-footer">
-          <span>{items.length} pedido(s)</span>
-          <Pagination pagination={pages} />
+          <span>{list.total} pedido(s)</span>
+          <ServerPagination
+            page={list.page}
+            pages={list.pages}
+            size={list.size}
+            total={list.total}
+            onChange={list.setPage}
+          />
         </div>
       </Panel>
     </>

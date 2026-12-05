@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, test, vi } from 'vitest';
 import { createRoutes } from '@/app/App';
+import { assignedResponse } from './fake-assigned.mjs';
 import { toInspectionRow } from '@/features/elevators/api';
 import { downloadReport } from '@/features/inspections/api';
 import { ApiError } from '@/shared/api/client';
@@ -79,10 +80,11 @@ const pdf = () =>
 function stubApi(report = pdf) {
   const fetch = vi.fn(async (url) => {
     if (/\/report$/.test(String(url))) return report();
-    const lists = ['/api/inspections/assigned', '/api/inspections/requests?recent=6'];
-    return new Response(JSON.stringify(lists.includes(String(url)) ? [completed] : []), {
-      status: 200,
-    });
+    const assigned = assignedResponse(url, () => [completed]);
+    if (assigned) return assigned;
+    const recent = String(url) === '/api/inspections/requests?dir=desc&size=6&sort=submitted_at';
+    const body = recent ? { items: [completed], total: 1, page: 1, size: 6 } : [];
+    return new Response(JSON.stringify(body), { status: 200 });
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
@@ -196,4 +198,11 @@ test('o histórico do elevador sabe de que pedido descarregar', () => {
   });
 
   assert.equal(row.key, 8);
+});
+
+test('a lista das inspeções atribuídas não tem título de lote', async () => {
+  stubApi();
+  await mount('inspecao', '/atribuidas');
+
+  assert.doesNotMatch(document.querySelector('main').textContent, /Lote/);
 });

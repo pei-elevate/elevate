@@ -35,11 +35,3 @@ export interface Registration {
   phone?: string;
   ownerType?: string;
 }
-
-export interface ElevatorFilters {
-  query: string;
-  status: string;
-  parish: string;
-  company: string;
-  year: string;
-}

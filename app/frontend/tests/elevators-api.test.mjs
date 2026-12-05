@@ -45,7 +45,7 @@ function apiSummary(fields = {}) {
 }
 
 test('a lista é pedida em nome do perfil', async () => {
-  const fetch = stubFetch();
+  const fetch = stubFetch({ items: [], total: 0, page: 1, size: 10 });
 
   await listElevators('proprietario');
 
@@ -185,12 +185,4 @@ test('um erro chega ao onError, com o erro', async () => {
   await new Promise((r) => setTimeout(r));
 
   assert.deepEqual(failed.mock.calls, [[error]]);
-});
-
-test('a lista de outro perfil não é mostrada enquanto a do novo carrega', async () => {
-  const { elevatorsFor } = await import('@/app/state');
-  const items = [toElevator(apiSummary())];
-  assert.equal(elevatorsFor({ role: 'gestor', items }, 'proprietario'), null);
-  assert.equal(elevatorsFor({ role: 'gestor', items }, 'gestor'), items);
-  assert.equal(elevatorsFor(null, 'gestor'), null);
 });
