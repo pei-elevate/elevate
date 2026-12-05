@@ -1,5 +1,7 @@
 import type { Request } from '@/features/inspections/types';
 import { ApiError, api, apiFile } from '@/shared/api/client';
+import { withQuery } from '@/shared/api/page';
+import type { ListParams, Page } from '@/shared/api/page';
 import type { Role } from '@/shared/auth/roles';
 
 /** Pedido atribuído à empresa de inspeção, como o backend o devolve (`AssignedRequestOut`). */
@@ -31,7 +33,7 @@ export interface ApiTrackedRequest extends ApiAssignedRequest {
   inspection_company: { name: string; phone: string | null; email: string | null };
 }
 
-const statuses: Record<ApiAssignedRequest['status'], string> = {
+export const requestStatusLabels: Record<ApiAssignedRequest['status'], string> = {
   awaiting_scheduling: 'Por agendar',
   scheduled: 'Agendado',
   completed: 'Concluído',
@@ -48,8 +50,54 @@ export const results: Record<'approved' | 'failed', string> = {
   failed: 'Reprovada',
 };
 
-export function listAssignedRequests(role: Role) {
-  return api<ApiAssignedRequest[]>('/inspections/assigned', role);
+/** Uma página dos pedidos atribuídos à empresa de inspeção, já no formato da tabela. */
+export async function listAssignedRequests(
+  role: Role,
+  params: ListParams = {},
+  signal?: AbortSignal,
+): Promise<Page<Request>> {
+  const page = await api<Page<ApiAssignedRequest>>(
+    withQuery('/inspections/assigned', params),
+    role,
+    { signal },
+  );
+  return { ...page, items: page.items.map(toRequest) };
+}
+
+/** Um pedido atribuído à empresa de inspeção (`key` é o id da API). */
+export async function getAssignedRequest(role: Role, key: number): Promise<Request> {
+  return toRequest(await api<ApiAssignedRequest>(`/inspections/assigned/${key}`, role));
+}
+
+/** Quantos pedidos há, ao todo e por estado (com os rótulos em português). */
+export interface RequestCounts {
+  total: number;
+  byStatus: Record<string, number>;
+}
+
+type ApiRequestCounts = { total: number; by_status: Record<ApiAssignedRequest['status'], number> };
+
+function toCounts(counts: ApiRequestCounts): RequestCounts {
+  return {
+    total: counts.total,
+    byStatus: Object.fromEntries(
+      Object.entries(counts.by_status).map(([k, n]) => [
+        requestStatusLabels[k as ApiAssignedRequest['status']],
+        n,
+      ]),
+    ),
+  };
+}
+
+/** Contagens dos pedidos que o perfil acompanha; com `open`, sem os concluídos. */
+export async function getRequestCounts(role: Role, { open = false } = {}) {
+  const path = withQuery('/inspections/requests/counts', { open: open ? 'true' : undefined });
+  return toCounts(await api<ApiRequestCounts>(path, role));
+}
+
+/** Contagens dos pedidos atribuídos à empresa de inspeção. */
+export async function getAssignedCounts(role: Role) {
+  return toCounts(await api<ApiRequestCounts>('/inspections/assigned/counts', role));
 }
 
 /** Agenda um pedido por agendar: `scheduledAt` é a data e hora locais, sem fuso (2026-12-02T10:00). */
@@ -120,16 +168,26 @@ export function resultError(error: unknown): string {
 }
 
 /**
- * Pedidos em aberto da empresa de manutenção (os dos seus elevadores) ou do gestor (todos).
- * Os concluídos ficam no histórico de cada elevador, por isso não se pedem.
+ * Uma página dos pedidos que o perfil acompanha: os dos elevadores do proprietário ou da
+ * empresa de manutenção, ou todos para o gestor. Quem chama decide se pede `open=true`.
  */
-export function listRequests(role: Role) {
-  return api<ApiTrackedRequest[]>('/inspections/requests?open=true', role);
+export async function listRequests(
+  role: Role,
+  params: ListParams = {},
+  signal?: AbortSignal,
+): Promise<Page<Request>> {
+  const page = await api<Page<ApiTrackedRequest>>(
+    withQuery('/inspections/requests', params),
+    role,
+    { signal },
+  );
+  return { ...page, items: page.items.map(toTrackedRequest) };
 }
 
 /** Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. */
-export function listRecentRequests(role: Role) {
-  return api<ApiTrackedRequest[]>('/inspections/requests?recent=6', role);
+export async function listRecentRequests(role: Role) {
+  const path = withQuery('/inspections/requests', { sort: 'submitted_at', dir: 'desc', size: '6' });
+  return (await api<Page<ApiTrackedRequest>>(path, role)).items;
 }
 
 /**
@@ -141,7 +199,12 @@ export function loadAssignedRequests(
   onLoad: (items: Request[]) => void,
   onError: () => void,
 ) {
-  return loadInto(listAssignedRequests(role), toRequest, onLoad, onError);
+  return loadInto(
+    listAssignedRequests(role, { size: '100' }).then((p) => p.items),
+    (r) => r,
+    onLoad,
+    onError,
+  );
 }
 
 /** Como loadAssignedRequests, para os pedidos mais recentes do painel. */
@@ -155,7 +218,12 @@ export function loadRecentRequests(
 
 /** Como loadAssignedRequests, para os pedidos que a manutenção e o gestor acompanham. */
 export function loadRequests(role: Role, onLoad: (items: Request[]) => void, onError: () => void) {
-  return loadInto(listRequests(role), toTrackedRequest, onLoad, onError);
+  return loadInto(
+    listRequests(role, { open: 'true', size: '100' }).then((p) => p.items),
+    (r) => r,
+    onLoad,
+    onError,
+  );
 }
 
 function loadInto<T>(
@@ -187,7 +255,7 @@ export function toRequest(r: ApiAssignedRequest): Request {
     dge: r.elevator.dge_number ?? '—',
     date: r.submitted_at.slice(0, 10),
     scope: scopes[r.type],
-    status: statuses[r.status],
+    status: requestStatusLabels[r.status],
     // Data e hora sem segundos, como nos dados de exemplo (2026-11-19T10:00).
     scheduled: r.scheduled_at?.slice(0, 16) ?? '',
     result: r.inspection ? results[r.inspection.result] : '',

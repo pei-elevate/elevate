@@ -16,7 +16,6 @@ import {
   listPendingRegistrations,
   listSubmittedRegistrations,
   load,
-  toElevator,
 } from '@/features/elevators/api';
 import type { ApiRegistration } from '@/features/elevators/api';
 import type { Elevator, ElevatorFilters } from '@/features/elevators/types';
@@ -278,8 +277,8 @@ function useModel(initialRole: Role) {
     setApiElevatorsError(false);
 
     return load(
-      () => listElevators(role),
-      (items) => setSavedElevators({ role, items: items.map(toElevator) }),
+      () => listElevators(role, { size: '100' }),
+      (page) => setSavedElevators({ role, items: page.items }),
       () => setApiElevatorsError(true),
     );
   }, [route.role, route.page, apiElevatorsReloads]);

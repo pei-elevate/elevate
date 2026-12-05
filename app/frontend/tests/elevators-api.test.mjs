@@ -45,7 +45,7 @@ function apiSummary(fields = {}) {
 }
 
 test('a lista é pedida em nome do perfil', async () => {
-  const fetch = stubFetch();
+  const fetch = stubFetch({ items: [], total: 0, page: 1, size: 10 });
 
   await listElevators('proprietario');
 

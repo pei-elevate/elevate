@@ -112,10 +112,9 @@ const main = () => document.querySelector('main').textContent;
 test('os pedidos são pedidos em nome do perfil', async () => {
   const fetch = stubApi(() => []);
 
-  await listRequests('manutencao');
+  await listRequests('manutencao', { open: 'true' });
 
   const [url, init] = fetch.mock.calls[0];
-  // Só os pedidos em aberto: os concluídos ficam no histórico de cada elevador.
   assert.equal(url, '/api/inspections/requests?open=true');
   assert.equal(init.headers['X-User-Id'], 'seed-maintenance');
 });
@@ -267,7 +266,7 @@ test('o painel pede os pedidos mais recentes, com os concluídos', async () => {
   await listRecentRequests('proprietario');
 
   const [url, init] = fetch.mock.calls[0];
-  assert.equal(url, '/api/inspections/requests?recent=6');
+  assert.equal(url, '/api/inspections/requests?dir=desc&size=6&sort=submitted_at');
   assert.equal(init.headers['X-User-Id'], 'seed-owner');
 });
 

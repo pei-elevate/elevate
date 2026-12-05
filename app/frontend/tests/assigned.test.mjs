@@ -25,12 +25,14 @@ function apiRequest(fields = {}) {
 }
 
 test('os pedidos atribuídos são pedidos em nome da empresa de inspeção', async () => {
-  const fetch = vi.fn(async () => new Response(JSON.stringify([apiRequest()]), { status: 200 }));
+  const body = { items: [apiRequest()], total: 1, page: 1, size: 10 };
+  const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
   vi.stubGlobal('fetch', fetch);
 
-  const items = await listAssignedRequests('inspecao');
+  const { items } = await listAssignedRequests('inspecao');
 
   assert.equal(items.length, 1);
+  assert.equal(items[0].status, 'Agendado');
   const [url, init] = fetch.mock.calls[0];
   assert.equal(url, '/api/inspections/assigned');
   assert.equal(init.headers['X-User-Id'], 'seed-inspection');
@@ -96,7 +98,12 @@ test('um elevador ainda sem referência interna', () => {
 test('a carga entrega os pedidos já convertidos', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify([apiRequest()]), { status: 200 })),
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ items: [apiRequest()], total: 1, page: 1, size: 100 }), {
+          status: 200,
+        }),
+    ),
   );
   const onLoad = vi.fn();
   const onError = vi.fn();
