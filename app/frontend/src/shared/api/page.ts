@@ -10,7 +10,7 @@ export type ListParams = Record<string, string | string[] | undefined>;
  */
 export function toQuery(params: ListParams): string {
   const query = new URLSearchParams();
-  for (const key of Object.keys(params).sort()) {
+  for (const key of Object.keys(params).sort((a, b) => a.localeCompare(b))) {
     const value = params[key];
     for (const v of Array.isArray(value) ? value : [value]) {
       if (v !== undefined && v !== '') query.append(key, v);
