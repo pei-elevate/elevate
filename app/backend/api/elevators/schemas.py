@@ -183,9 +183,12 @@ class ElevatorOut(ElevatorSummaryOut):
     equipment_type: EquipmentType
     service_date: date
     created_at: datetime | None
-    owner: OwnerOut
-    maintenance_company: ContactOut
-    inspection_company: ContactOut | None
+    # The page shows more than the name of each one, so these fields use other schemas than the
+    # parent's CompanyName. Pydantic builds each class's fields on its own, so this works; a type
+    # checker refuses a field whose type changes in a subclass.
+    owner: OwnerOut  # pyrefly: ignore[bad-override]
+    maintenance_company: ContactOut  # pyrefly: ignore[bad-override]
+    inspection_company: ContactOut | None  # pyrefly: ignore[bad-override]
     last_inspection: LastInspectionOut | None
     # Only for the municipal manager.
     permit: PermitSummary | None
@@ -223,7 +226,8 @@ class ElevatorInspectionOut(BaseModel):
     @classmethod
     def from_request(cls, r: InspectionRequest) -> Self:
         inspection = r.inspection
-        assert inspection is not None  # only requests with an inspection are listed
+        if inspection is None:  # only requests with an inspection are listed
+            raise ValueError(f"Request {r.id} has no inspection")
         return cls.model_validate(
             {
                 "request_id": r.id,

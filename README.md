@@ -70,6 +70,7 @@ uv sync
 uv run pytest             # tests
 uv run ruff check .       # lint
 uv run ruff format .      # format
+uv run pyrefly check      # type check (api/ only)
 uv run fastapi dev api/main.py
 ```
 
@@ -111,4 +112,39 @@ We follow Git Flow:
 - `main` holds released code and `develop` holds the work for the next release. Both are protected: changes go through a pull request with one approval and an automatic Copilot review.
 - Start each change from `develop`, in a branch named after the Jira issue (for example `ELEV-48-log-new-elevator-notice`), and open the pull request back into `develop` with the issue key in its title. It is merged with squash.
 - Only `develop`, `release/*` and `hotfix/*` branches can open pull requests into `main`. They are merged with a merge commit, and releases and hotfixes are merged back into `develop`.
-- CI runs the frontend checks (lint, types, tests, build) and the backend checks (lint, format, tests) on every pull request.
+- CI runs the frontend checks (lint, types, tests, build) and the backend checks (lint, format, types, tests) on every pull request.
+
+### Quality checks
+
+Every pull request must pass these checks in CI (the required `ci` check waits for the `frontend`, `backend` and `mydoc-fake` jobs). Run them before pushing, so you find the problems on your machine and not in the pull request.
+
+**Run them locally:**
+
+```sh
+# Backend (app/backend); the tests need Docker running
+uv run ruff check . && uv run ruff format --check . && uv run pyrefly check && uv run pytest --cov=api
+
+# Fake MyDoc (app/mydoc-fake)
+uv run ruff check . && uv run ruff format --check . && uv run pytest
+
+# Frontend (app/frontend)
+npm run lint && npm run typecheck && npm run test:coverage && npm run build
+```
+
+The coverage minimums apply to the whole test run. Running only some tests with coverage (`uv run pytest tests/test_x.py --cov=api`, `npx vitest run tests/x.test.mjs --coverage`) fails on the minimum even when the tests pass: run them without coverage instead.
+
+**What each check does:**
+
+| Check | Tool and where it is configured | What it catches | How to fix it |
+| --- | --- | --- | --- |
+| Backend lint | [Ruff](https://docs.astral.sh/ruff/), `[tool.ruff]` in `app/backend/pyproject.toml` (same rules in `app/mydoc-fake/pyproject.toml`) | Real errors (unused imports, undefined names), likely bugs, unsorted imports, old syntax. Also: **security** (`S`: SQL built from strings, hard-coded passwords, `eval`, `assert` in app code), code that can be **simpler** (`SIM`, `C4`), slow loops (`PERF`), blocking calls inside `async` code (`ASYNC`), pytest mistakes (`PT`) and useless `# noqa` (`RUF`). | `uv run ruff check . --fix` fixes the safe ones. Each error has a code (e.g. `S608`): search it on the Ruff site to see why it matters. |
+| Backend format | Ruff | Code not formatted like the rest. | `uv run ruff format .` |
+| Backend types | [pyrefly](https://pyrefly.org), `[tool.pyrefly]` in `app/backend/pyproject.toml` | Type errors in `api/` without running the code: a function that says it returns `bool` but can return `None`, an attribute read on something that may be `None`, a wrong argument type. The tests are not checked. | Fix the type or the code. If the checker is wrong, silence that line with `# pyrefly: ignore[<error>]` and a comment saying why. |
+| Backend tests and coverage | pytest, `[tool.coverage.report]` in `app/backend/pyproject.toml` | Failing tests, and CI fails if the tests run **less than 85%** of the lines in `api/`. | Add tests for the code you wrote. |
+| Frontend lint and format | [Biome](https://biomejs.dev/), `app/frontend/biome.jsonc` | Likely bugs, accessibility problems, unused code, formatting. | `npm run format` fixes what is safe to fix. |
+| Frontend types | `tsc`, `app/frontend/tsconfig.json` | Type errors (`strict` mode), plus unused variables and parameters, functions that do not always return a value, a `switch` `case` that falls into the next one, and a method that overrides another without `override`. | Fix the code; remove what is not used. |
+| Frontend tests and coverage | Vitest, `coverage.thresholds` in `app/frontend/vite.config.ts` | Failing tests, and CI fails if the tests run less than **85% of the lines, 84% of the statements, 83% of the branches** (each side of an `if`) **or 78% of the functions** in `src/`. | Add tests in `app/frontend/tests/`. After `npm run test:coverage`, open `coverage/lcov-report/index.html` to see the lines that no test runs. |
+
+**SonarQube Cloud** (configured in `app/backend/sonar-project.properties` and `app/frontend/sonar-project.properties`) also analyses each pull request: bugs, vulnerabilities, code smells, and **80% coverage on the new code**. It is informative and does not block the merge, but open the link it leaves in the pull request and fix what it finds.
+
+**Coverage** is the share of the code that the tests run. A minimum only fails CI when the coverage goes below it: if your change does that, add tests rather than lowering the minimum.

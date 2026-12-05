@@ -28,19 +28,19 @@ def latest_inspection(db: Session, elevator_id: int) -> Inspection | None:
 
 def has_open_reinspection(db: Session, inspection_id: int) -> bool:
     """Whether a re-inspection of this failed inspection is still waiting or scheduled."""
-    return db.scalar(
+    return db.execute(
         select(
             exists().where(
                 InspectionRequest.original_inspection_id == inspection_id,
                 InspectionRequest.status != RequestStatus.COMPLETED,
             )
         )
-    )
+    ).scalar_one()
 
 
 def has_open_request(db: Session, elevator_id: int, request_type: RequestType) -> bool:
     """Whether the elevator already has a request of this type that is not completed."""
-    return db.scalar(
+    return db.execute(
         select(
             exists().where(
                 InspectionRequest.elevator_id == elevator_id,
@@ -48,4 +48,4 @@ def has_open_request(db: Session, elevator_id: int, request_type: RequestType) -
                 InspectionRequest.status != RequestStatus.COMPLETED,
             )
         )
-    )
+    ).scalar_one()

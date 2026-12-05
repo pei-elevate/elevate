@@ -118,7 +118,7 @@ def last_inspections(db: Session, elevator_ids: list[int]) -> dict[int, Inspecti
             InspectionRequest.elevator_id, Inspection.performed_date.desc(), Inspection.id.desc()
         )
     )
-    return {elevator_id: inspection for elevator_id, inspection in db.execute(query)}
+    return dict(db.execute(query).all())
 
 
 def latest_requests(db: Session, elevator_ids: list[int]) -> dict[int, InspectionRequest]:

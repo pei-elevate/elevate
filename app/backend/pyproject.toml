@@ -15,6 +15,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "pyrefly>=1.5.2",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
@@ -26,9 +27,29 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# Extra checks: security (S), simplifications (SIM, C4), performance (PERF), async (ASYNC),
+# pytest (PT) and ruff's own rules (RUF).
+extend-select = ["S", "SIM", "C4", "PERF", "ASYNC", "PT", "RUF"]
+# Portuguese text uses these on purpose (RUF001-RUF003 would flag them as look-alikes).
+allowed-confusables = ["–", "’"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest checks with plain assert.
+"tests/**" = ["S101"]
+# Models imported only to register their tables: every line keeps its noqa, although ruff
+# only needs it on the last one (they all bind the same name, `api`).
+"alembic/env.py" = ["RUF100"]
+"tests/test_database.py" = ["RUF100"]
+"tests/test_models.py" = ["RUF100"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.coverage.report]
+# With --cov (as in CI), fail when the coverage of api/ drops below this.
+fail_under = 85
+
 [tool.pyrefly]
 python-interpreter-path = ".venv/bin/python3"
+# Type-check the app code; tests only need to run.
+project-includes = ["api"]

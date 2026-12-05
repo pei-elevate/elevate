@@ -144,7 +144,8 @@ def test_lists_counts_and_status_from_the_linked_elevators(client: TestClient, d
 
     assert (p["registered"], p["pending"], p["missing"], p["status"]) == (1, 1, 1, "missing")
     assert p["owner_name"] == "Condomínio Viseu 30"
-    assert p["parish"] == "Glória e Vera Cruz" and p["postal_code"] == "3810-000"
+    assert p["parish"] == "Glória e Vera Cruz"
+    assert p["postal_code"] == "3810-000"
 
 
 def test_last_alert_is_the_newest_missing_registration_notice(client: TestClient, db: Session):
@@ -165,7 +166,9 @@ def test_a_permit_without_alerts_or_elevators(client: TestClient, db: Session):
 
     [p] = client.get("/api/permits", headers=manager).json()
 
-    assert p["last_alert_at"] is None and p["status"] == "missing" and p["missing"] == 1
+    assert p["last_alert_at"] is None
+    assert p["status"] == "missing"
+    assert p["missing"] == 1
 
 
 BODY = {
@@ -200,7 +203,8 @@ def test_creates_a_permit_waiting_for_registration(client: TestClient, db: Sessi
     assert body["last_alert_at"] is None
     permit = db.scalar(select(Permit).where(Permit.permit_number == "200/2026"))
     creator = db.query(User).filter_by(role=UserRole.URBAN_PLANNING).one()
-    assert permit.created_by == creator.id and permit.maintenance_company_id is None
+    assert permit.created_by == creator.id
+    assert permit.maintenance_company_id is None
     owner = db.get(Owner, permit.owner_id)
     assert (owner.type, owner.email, owner.phone) == (None, "rua.nova@ex.pt", None)
     listed = client.get("/api/permits", headers=manager).json()

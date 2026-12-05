@@ -54,6 +54,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - run: uv run pyrefly check
       - run: uv run pytest --cov=api --cov-report=xml
 
       - uses: actions/upload-artifact@v7

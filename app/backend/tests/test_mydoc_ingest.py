@@ -179,7 +179,7 @@ def test_an_unknown_reference_is_pending(db, company, elevator):
 
 
 @pytest.mark.parametrize(
-    "start, end",
+    ("start", "end"),
     [(date(2026, 12, 1), None), (date(2025, 1, 1), date(2026, 11, 19))],
     ids=["contract-not-started", "contract-ended"],
 )
