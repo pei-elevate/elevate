@@ -50,8 +50,7 @@ class SmtpSender:
                     smtp.starttls()
                 if self.user:
                     smtp.login(self.user, self.password or "")
-                for mail in mails:
-                    errors.append(self._send_one(smtp, mail))
+                errors.extend(self._send_one(smtp, m) for m in mails)
         # SMTPException is an OSError too. The ValueError is a UnicodeEncodeError from logging
         # in with a password that is not ASCII.
         except (OSError, ValueError) as error:

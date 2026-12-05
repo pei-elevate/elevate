@@ -33,7 +33,7 @@ def test_certificate_status(result, valid_until, expected):
 
 
 def test_due_soon_starts_at_the_first_reminder():
-    assert DUE_SOON_DAYS == max(REMINDER_DAYS)
+    assert max(REMINDER_DAYS) == DUE_SOON_DAYS
     assert REMINDER_DAYS == (60, 30)
 
 
