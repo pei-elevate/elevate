@@ -15,6 +15,7 @@ from api.accounts.models import (
     User,
     UserRole,
 )
+from api.elevators import repository
 from api.elevators.models import Elevator, EquipmentType, RegistrationStatus
 from api.elevators.schemas import ElevatorInspectionOut
 from api.inspections.models import (
@@ -328,6 +329,21 @@ def test_no_inspection_company_in_force(
 ):
     summary = by_reference(client.get(URL, headers=OWNER_A), "01.05.0079")
     assert summary["inspection_company"] is None
+
+
+def test_more_ids_than_postgres_parameters(db: Session, world: World, in_force: InspectionCompany):
+    """Postgres takes at most 65,535 parameters per statement, so the ids cannot go one per
+    parameter (ELEV-74)."""
+    elevator = world.elevators["01.05.0079"]
+    inspection = make_inspection(
+        db, elevator, "2026/0001", in_force, date(2026, 5, 1), InspectionResult.APPROVED
+    )
+    ids = list(range(elevator.id, elevator.id + 70_000))
+
+    assert repository.last_inspections(db, ids) == {elevator.id: inspection}
+    assert repository.latest_requests(db, ids) == {
+        elevator.id: db.get(InspectionRequest, inspection.request_id)
+    }
 
 
 # Detail
