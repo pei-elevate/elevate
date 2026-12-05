@@ -34,7 +34,7 @@ An area may split a layer when it serves two concerns. `elevators/` has `router.
 
 ## Inspection deadline reminders
 
-`api/reminders/` sends the owner a reminder 60 and 30 days before the deadline of the elevator's last approved inspection (ELEV-63). The rules and the decisions are in [the plan](../plans/2026-11-28-inspection-reminders.md).
+`api/reminders/` sends the owner a reminder 60 and 30 days before the deadline of the elevator's last approved inspection (ELEV-63).
 
 - `service.py` holds the logic: `create_reminders(db, today, now)` writes the notices and their pending `notice_emails`, and `send_pending_emails` sends them. `reminder_threshold` in `elevators/certificate.py` picks the reminder a date calls for.
 - The emails go through `EmailSender` (`mail.py`). `smtp.py` is the production one; the tests use a fake that keeps the messages.

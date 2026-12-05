@@ -1,7 +1,9 @@
 """The SMTP sender, against a small SMTP server running in the test (ELEV-63)."""
 
+import smtplib
 import socket
 import socketserver
+import ssl
 import threading
 from collections.abc import Iterator
 from email import message_from_bytes, policy
@@ -155,6 +157,35 @@ def test_a_password_the_login_cannot_encode_fails_every_mail_without_raising(smt
 
     assert len(errors) == 2
     assert all("UnicodeEncodeError" in (error or "") for error in errors)
+
+
+def test_starttls_checks_the_certificate_of_the_server(monkeypatch):
+    contexts = []
+
+    class RecordingSmtp:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self, *, context=None):
+            contexts.append(context)
+
+        def send_message(self, message):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", RecordingSmtp)
+    sender = SmtpSender("relay.cm-aveiro.pt", 587, None, None, True, "n@cm-aveiro.pt")
+
+    assert sender.send([Mail("a@ex.pt", "s", "b")]) == [None]
+    (context,) = contexts
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
 
 
 def test_when_the_server_is_down_every_mail_fails_without_raising():

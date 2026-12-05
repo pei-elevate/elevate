@@ -54,6 +54,11 @@ def send_pending_emails(db: Session, sender: EmailSender, now: datetime) -> None
     RETRY_FOR after its notice was created; after that it is marked failed and logged. The
     rows stay locked until the commit, so two runs at the same time (the daily and the hourly
     one, or two processes) never send the same email twice.
+
+    An email can still go out twice in one case: it was sent, but the commit that marks it sent
+    failed (e.g. the database went down meanwhile), so it is still pending on the next run. That
+    is on purpose: recording the email before sending it would instead lose it when the send
+    fails, and a repeated reminder is better than a missing one.
     """
     pending = repository.lock_pending_emails(db)
     to_send = []
