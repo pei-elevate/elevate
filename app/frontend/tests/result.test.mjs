@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, test, vi } from 'vitest';
 import { createRoutes } from '@/app/App';
+import { assignedResponse } from './fake-assigned.mjs';
 import { resultError, submitResult } from '@/features/inspections/api';
 import { ApiError } from '@/shared/api/client';
 
@@ -67,7 +68,7 @@ function stubApi(answer = () => assigned, submitted = () => 200) {
       const status = submitted();
       return status < 300 ? json(status, apiRequest({ status: 'completed' })) : json(status, {});
     }
-    return json(200, String(url) === '/api/inspections/assigned' ? answer() : []);
+    return assignedResponse(url, answer) ?? json(200, []);
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
@@ -188,7 +189,7 @@ test('enquanto a lista carrega, o formulário avisa', async () => {
     'fetch',
     vi.fn(() => new Promise(() => {})),
   );
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   assert.match(main(), /A carregar pedido/);
   assert.equal(document.querySelector('main form'), null);
@@ -196,7 +197,7 @@ test('enquanto a lista carrega, o formulário avisa', async () => {
 
 test('o formulário abre um pedido agendado vindo da API', async () => {
   stubApi();
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   assert.match(main(), /Submeter resultado da inspeção/);
   assert.match(main(), /Av\. Dr\. Lourenço Peixinho 85/);
@@ -206,7 +207,7 @@ test('o formulário abre um pedido agendado vindo da API', async () => {
 test('uma inspeção aprovada é gravada na API e volta às atribuídas', async () => {
   let list = assigned;
   const fetch = stubApi(() => list);
-  const router = await mount('/resultado/2026%2F0341');
+  const router = await mount('/resultado/3');
 
   list = [apiRequest({ status: 'completed' }), assigned[1]];
   await fill({ performed: '19/11/2026', validUntil: '19/11/2028' });
@@ -220,12 +221,12 @@ test('uma inspeção aprovada é gravada na API e volta às atribuídas', async 
   assert.equal(init.body.get('valid_until'), '2028-11-19');
   assert.match(page(), /Resultado submetido/);
   // A lista volta a ser pedida, com o pedido já concluído.
-  assert.ok(fetch.mock.calls.filter(([u]) => u === '/api/inspections/assigned').length >= 2);
+  assert.ok(fetch.mock.calls.some(([u]) => String(u).startsWith('/api/inspections/assigned?')));
 });
 
 test('uma inspeção reprovada envia as não conformidades e o prazo', async () => {
   const fetch = stubApi();
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   await fill({ result: 'Reprovada' }, null);
   await fill({
@@ -248,7 +249,7 @@ test('um 409 deixa o formulário aberto com a mensagem', async () => {
     () => assigned,
     () => 409,
   );
-  const router = await mount('/resultado/2026%2F0341');
+  const router = await mount('/resultado/3');
 
   await fill({ performed: '19/11/2026', validUntil: '19/11/2028' });
   await send();
@@ -260,12 +261,12 @@ test('um 409 deixa o formulário aberto com a mensagem', async () => {
     ),
   );
   assert.equal(posts(fetch).length, 1);
-  assert.equal(router.state.location.pathname, '/resultado/2026%2F0341');
+  assert.equal(router.state.location.pathname, '/resultado/3');
 });
 
 test('sem PDF o resultado não chega à API', async () => {
   const fetch = stubApi();
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   await fill({ performed: '19/11/2026', validUntil: '19/11/2028' }, null);
   await send();
@@ -276,7 +277,7 @@ test('sem PDF o resultado não chega à API', async () => {
 
 test('um pedido por agendar não abre o formulário', async () => {
   stubApi();
-  await mount('/resultado/2026%2F0377');
+  await mount('/resultado/5');
 
   assert.match(main(), /Ação indisponível/);
   assert.equal(document.querySelector('main form'), null);
@@ -284,7 +285,7 @@ test('um pedido por agendar não abre o formulário', async () => {
 
 test('apagar ou escrever a data de realização aos poucos não rebenta o formulário', async () => {
   stubApi();
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   for (const partial of ['', '1', '19/1', '19/11/2']) {
     await act(async () => set('performed', partial));
@@ -296,7 +297,7 @@ test('apagar ou escrever a data de realização aos poucos não rebenta o formul
 
 test('um ficheiro .pdf que não é PDF dá erro no campo e não chega à API', async () => {
   const fetch = stubApi();
-  await mount('/resultado/2026%2F0341');
+  await mount('/resultado/3');
 
   // A extensão e o tipo dizem PDF, mas o conteúdo não começa por %PDF.
   await fill(

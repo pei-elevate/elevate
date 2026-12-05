@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { load } from '@/features/elevators/api';
+import { getAssignedRequest } from '@/features/inspections/api';
 import type { Elevator } from '@/features/elevators/types';
 import type { Request } from '@/features/inspections/types';
 import { usePrototype } from '@/app/state';
@@ -9,14 +12,28 @@ import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
 
 /**
- * Pedido indicado no endereço, entre os atribuídos à empresa de inspeção que vieram da API.
- * loading enquanto a lista ainda não chegou.
+ * Pedido atribuído à empresa de inspeção indicado no endereço (pelo id da API), pedido ao
+ * servidor. loading enquanto não chega; sem pedido, não existe ou é de outra empresa.
  */
 export function useAssignedRequest() {
   const s = usePrototype();
-  const request = s.assignedRequests?.find((r) => r.id === s.route.id);
+  const { role, id } = s.route;
+  const [state, setState] = useState<{ id: string; request?: Request } | null>(null);
+  useEffect(() => {
+    if (role !== 'inspecao') return;
+    if (!/^\d+$/.test(id)) {
+      setState({ id });
+      return;
+    }
+    return load(
+      () => getAssignedRequest(role, Number(id)),
+      (request) => setState({ id, request }),
+      () => setState({ id }),
+    );
+  }, [role, id]);
+  const current = state?.id === id ? state : null;
 
-  return { request, loading: !s.assignedRequests && !s.assignedError };
+  return { request: current?.request, loading: !current };
 }
 
 /**

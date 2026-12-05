@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, test, vi } from 'vitest';
 import { createRoutes } from '@/app/App';
+import { assignedResponse } from './fake-assigned.mjs';
 import { scheduleError, scheduleRequest } from '@/features/inspections/api';
 import { ApiError } from '@/shared/api/client';
 import { validateSchedule } from '@/features/inspections/validation';
@@ -81,8 +82,7 @@ function stubApi(answer, scheduled = () => 200) {
       const status = scheduled();
       return status < 300 ? json(status, apiRequest({ status: 'scheduled' })) : json(status, {});
     }
-    const value = String(url) === '/api/inspections/assigned' ? answer() : [];
-    return typeof value === 'number' ? json(value, {}) : json(200, value);
+    return assignedResponse(url, answer) ?? json(200, []);
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
@@ -232,7 +232,7 @@ test('se a API falhar, a lista para agendar deixa tentar de novo', async () => {
 test('agendar grava na API e o pedido sai da lista', async () => {
   let list = assigned;
   const fetch = stubApi(() => list);
-  const router = await mount('inspecao', '/agendar/2026%2F0401');
+  const router = await mount('inspecao', '/agendar/9');
 
   // Um pedido vindo do MyDoc abre o formulário, com os dados da API.
   assert.match(main(), /Agendar inspeção/);
@@ -258,7 +258,7 @@ test('um 409 deixa o formulário aberto com a mensagem', async () => {
     () => assigned,
     () => 409,
   );
-  const router = await mount('inspecao', '/agendar/2026%2F0401');
+  const router = await mount('inspecao', '/agendar/9');
 
   await scheduleFor('02/12/2030', '10:00');
 
@@ -269,12 +269,12 @@ test('um 409 deixa o formulário aberto com a mensagem', async () => {
     ),
   );
   assert.equal(posts(fetch).length, 1);
-  assert.equal(router.state.location.pathname, '/agendar/2026%2F0401');
+  assert.equal(router.state.location.pathname, '/agendar/9');
 });
 
 test('uma data no passado não chega à API', async () => {
   const fetch = stubApi(() => assigned);
-  await mount('inspecao', '/agendar/2026%2F0401');
+  await mount('inspecao', '/agendar/9');
 
   await scheduleFor('01/01/2020', '10:00');
 
@@ -284,7 +284,7 @@ test('uma data no passado não chega à API', async () => {
 
 test('um pedido já agendado não abre o formulário', async () => {
   stubApi(() => assigned);
-  await mount('inspecao', '/agendar/2026%2F0341');
+  await mount('inspecao', '/agendar/3');
 
   assert.match(main(), /Ação indisponível/);
   assert.equal(document.querySelector('main form'), null);
@@ -293,7 +293,7 @@ test('um pedido já agendado não abre o formulário', async () => {
 test('o formulário não mostra dados do proprietário', async () => {
   // A API não dá à empresa de inspeção dados do proprietário (decisão D1).
   stubApi(() => assigned);
-  await mount('inspecao', '/agendar/2026%2F0401');
+  await mount('inspecao', '/agendar/9');
 
   assert.doesNotMatch(main(), /Válido até/);
   assert.match(main(), /Proprietário do elevador/);
@@ -329,7 +329,7 @@ test('a data ganha as barras enquanto se escrevem os números', () => {
 
 test('no formulário basta escrever os números da data', async () => {
   const fetch = stubApi(() => assigned);
-  await mount('inspecao', '/agendar/2026%2F0401');
+  await mount('inspecao', '/agendar/9');
 
   await scheduleFor('02122030', '10:00');
 
@@ -365,7 +365,7 @@ test('uma hora inválida não passa a validação', () => {
 
 test('no formulário basta escrever os números da hora', async () => {
   const fetch = stubApi(() => assigned);
-  await mount('inspecao', '/agendar/2026%2F0401');
+  await mount('inspecao', '/agendar/9');
 
   await scheduleFor('02122030', '1430');
 
@@ -374,4 +374,49 @@ test('no formulário basta escrever os números da hora', async () => {
   assert.equal(input.inputMode, 'numeric');
   await until(() => assert.equal(posts(fetch).length, 1));
   assert.deepEqual(JSON.parse(posts(fetch)[0][1].body), { scheduled_at: '2030-12-02T14:30' });
+});
+
+test('um pedido de outra empresa (ou inexistente) não é encontrado', async () => {
+  const fetch = stubApi(() => assigned);
+  await mount('inspecao', '/agendar/999');
+
+  assert.match(main(), /Pedido não encontrado/);
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/inspections/assigned/999'));
+});
+
+test('o formulário pede o pedido pelo id, e não a lista toda', async () => {
+  const fetch = stubApi(() => assigned);
+  await mount('inspecao', '/agendar/9');
+
+  assert.match(main(), /2026\/0401/);
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/inspections/assigned/9'));
+});
+
+test('as métricas das atribuídas vêm das contagens do servidor', async () => {
+  const fetch = stubApi(() => assigned);
+  await mount('inspecao', '/atribuidas');
+
+  assert.match(main(), /Por agendar2/);
+  assert.match(main(), /Agendadas1/);
+  assert.match(main(), /Concluídas0/);
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/inspections/assigned/counts'));
+});
+
+test('o separador das atribuídas pede o estado ao servidor', async () => {
+  const fetch = stubApi(() => assigned);
+  const router = await mount('inspecao', '/atribuidas');
+
+  const tab = [...document.querySelectorAll('main .tabs button')].find(
+    (b) => b.textContent === 'Agendado',
+  );
+  act(() => tab.click());
+  await settle();
+
+  assert.equal(router.state.location.search, '?status=scheduled');
+  assert.ok(
+    fetch.mock.calls.some(
+      ([url]) => url === '/api/inspections/assigned?page=1&size=10&status=scheduled',
+    ),
+  );
+  assert.equal(rows().length, 1);
 });
