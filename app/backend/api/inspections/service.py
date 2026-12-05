@@ -125,17 +125,47 @@ def _followed_query(
     )
 
 
+def count_assigned_requests(db: Session, user: User) -> dict[RequestStatus, int]:
+    """How many requests assigned to the user's company are in each status."""
+    query = _assigned_query(user)
+    return _count(db, query)
+
+
+def count_requests(db: Session, user: User, only_open: bool = False) -> dict[RequestStatus, int]:
+    """How many requests the user follows are in each status."""
+    return _count(db, _followed_query(user, only_open=only_open))
+
+
+def _count(db: Session, query: Select[tuple[InspectionRequest]] | None) -> dict[RequestStatus, int]:
+    if query is None:
+        return dict.fromkeys(RequestStatus, 0)
+    return repository.count_by_status(db, query)
+
+
+def get_assigned_request(db: Session, user: User, request_id: int) -> InspectionRequest:
+    """The request, if it is assigned to the user's company. Another company's request is
+    reported as not found, so its existence is not revealed."""
+    request = repository.get_request(db, request_id)
+    if not _is_assigned(user, request):
+        raise RequestNotFound
+    return request
+
+
+def _is_assigned(user: User, request: InspectionRequest | None) -> bool:
+    return (
+        request is not None
+        and user.inspection_company_id is not None
+        and request.inspection_company_id == user.inspection_company_id
+    )
+
+
 def _own_request(db: Session, user: User, request_id: int) -> InspectionRequest:
     """The request, locked until the transaction ends, if it is assigned to the user's company.
 
     Another company's request is reported as not found, so its existence is not revealed.
     """
     request = repository.get_request_for_update(db, request_id)
-    if (
-        request is None
-        or user.inspection_company_id is None
-        or request.inspection_company_id != user.inspection_company_id
-    ):
+    if not _is_assigned(user, request):
         raise RequestNotFound
     return request
 

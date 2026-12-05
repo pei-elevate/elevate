@@ -1,4 +1,4 @@
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from api.accounts.models import MaintenanceCompany
@@ -68,6 +68,15 @@ def requests_query(
             )
         )
     return query
+
+
+def count_by_status(
+    db: Session, query: Select[tuple[InspectionRequest]]
+) -> dict[RequestStatus, int]:
+    """How many of the query's requests are in each status, with every status present."""
+    requests = query.order_by(None).subquery()
+    rows = db.execute(select(requests.c.status, func.count()).group_by(requests.c.status))
+    return dict.fromkeys(RequestStatus, 0) | {status: count for status, count in rows}
 
 
 def _escape_like(text: str) -> str:

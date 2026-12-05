@@ -266,3 +266,36 @@ def test_assigned_sort_and_repeatable_status(client: TestClient, requests):
         headers=COMPANY_A,
     )
     assert numbers(response) == ["2026/0377", "2026/0341"]
+
+
+# Counts and detail (ELEV-64)
+
+
+def test_assigned_counts_only_own_company(client: TestClient, requests):
+    response = client.get(f"{URL}/counts", headers=COMPANY_A)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "total": 3,
+        "by_status": {"awaiting_scheduling": 1, "scheduled": 1, "completed": 1},
+    }
+    assert client.get(f"{URL}/counts", headers=COMPANY_B).json()["total"] == 1
+
+
+def test_get_assigned_request(client: TestClient, requests):
+    response = client.get(f"{URL}/{requests[0].id}", headers=COMPANY_A)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["process_number"] == "2026/0341"
+    assert body["status"] == "scheduled"
+    assert body == client.get(URL, headers=COMPANY_A).json()["items"][1]
+
+
+def test_get_other_company_request_is_404(client: TestClient, requests):
+    assert client.get(f"{URL}/{requests[3].id}", headers=COMPANY_A).status_code == 404
+    assert client.get(f"{URL}/999999", headers=COMPANY_A).status_code == 404
+
+
+def test_get_assigned_request_needs_inspection_role(client: TestClient, db: Session, requests):
+    db.add(User(external_id="o", name="o", email="o@ex.pt", role=UserRole.MUNICIPAL_MANAGER))
+    db.flush()
+    assert client.get(f"{URL}/{requests[0].id}", headers={"X-User-Id": "o"}).status_code == 403

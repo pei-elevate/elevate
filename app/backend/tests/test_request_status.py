@@ -410,3 +410,27 @@ def test_requests_status_repeatable(client: TestClient, requests):
 def test_recent_param_removed(client: TestClient, requests):
     page = client.get(URL, headers=MANAGER, params={"recent": 6}).json()
     assert page["total"] == 4 and len(page["items"]) == 4
+
+
+# Counts (ELEV-64)
+
+
+def test_request_counts_by_status_scoped(client: TestClient, requests):
+    response = client.get(f"{URL}/counts", headers=MAINTENANCE_A)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "total": 3,
+        "by_status": {"awaiting_scheduling": 1, "scheduled": 1, "completed": 1},
+    }
+    manager = client.get(f"{URL}/counts", headers=MANAGER, params={"open": "true"}).json()
+    assert manager == {
+        "total": 3,
+        "by_status": {"awaiting_scheduling": 2, "scheduled": 1, "completed": 0},
+    }
+
+
+def test_request_counts_for_user_without_scope(client: TestClient, db: Session, requests):
+    db.add(User(external_id="new", name="new", email="new@ex.pt", role=UserRole.OWNER))
+    db.flush()
+    counts = client.get(f"{URL}/counts", headers={"X-User-Id": "new"}).json()
+    assert counts["total"] == 0 and set(counts["by_status"].values()) == {0}

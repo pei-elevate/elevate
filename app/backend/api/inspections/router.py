@@ -16,6 +16,7 @@ from api.inspections.models import InspectionRequest, RequestStatus
 from api.inspections.schemas import (
     LOCAL_TIME,
     AssignedRequestOut,
+    RequestCountsOut,
     RequestStatusOut,
     ResultIn,
     ScheduleRequest,
@@ -96,6 +97,28 @@ def list_assigned(
     page at a time."""
     items, total = service.list_assigned_requests(db, user, request_status, q, sorting, paging)
     return _page(AssignedRequestOut, items, total, paging)
+
+
+@router.get("/assigned/counts", response_model=RequestCountsOut)
+def count_assigned(db: Db, user: InspectionUser) -> RequestCountsOut:
+    """How many requests assigned to the user's company are in each status."""
+    return RequestCountsOut.of(service.count_assigned_requests(db, user))
+
+
+@router.get("/assigned/{request_id}", response_model=AssignedRequestOut)
+def get_assigned(db: Db, user: InspectionUser, request_id: int) -> InspectionRequest:
+    """One request assigned to the user's company; another company's is not found."""
+    with http_errors():
+        return service.get_assigned_request(db, user, request_id)
+
+
+@router.get("/requests/counts", response_model=RequestCountsOut)
+def count_requests(
+    db: Db, user: Follower, only_open: Annotated[bool, Query(alias="open")] = False
+) -> RequestCountsOut:
+    """How many requests the user follows are in each status; open=true leaves out the
+    completed ones."""
+    return RequestCountsOut.of(service.count_requests(db, user, only_open))
 
 
 @router.get("/requests", response_model=Page[RequestStatusOut])
