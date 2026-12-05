@@ -133,6 +133,7 @@ function useModel(initialRole: Role) {
   } | null>(null);
   const dirty = useRef(false);
   const previous = useRef(location.key);
+  const previousPage = useRef(`${route.role}${location.pathname}`);
   const from = useRef('');
   const main = useRef<HTMLElement>(null);
   // Voltar e avançar no browser com alterações por guardar pedem confirmação
@@ -151,11 +152,15 @@ function useModel(initialRole: Role) {
     dirty.current = false;
     from.current = previous.current;
     previous.current = location.key;
+    // Pesquisa, filtros e página mudam só o ?: continua-se na mesma página, com o foco onde está.
+    const page = `${route.role}${location.pathname}`;
+    if (previousPage.current === page) return;
+    previousPage.current = page;
     requestAnimationFrame(() => {
       main.current?.querySelector<HTMLElement>('h1')?.focus();
       window.scrollTo(0, 0);
     });
-  }, [location.key]);
+  }, [location.key, location.pathname, route.role]);
   useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty.current) {

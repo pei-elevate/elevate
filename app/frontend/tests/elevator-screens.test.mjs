@@ -529,3 +529,19 @@ test('as reprovadas abrem a ficha procurando o elevador pela referência', async
   assert.equal(listCalls(fetch).at(-1).get('q'), '01.05.0231');
   assert.equal(router.state.location.pathname, '/historico/5');
 });
+
+test('o campo de pesquisa mantém o foco enquanto se escreve', async () => {
+  stubApi(api);
+  await mount('proprietario', '/elevadores');
+
+  await click('Pesquisar');
+  const input = document.querySelector('main input[type="search"]');
+  input.focus();
+  type('r');
+  type('ru');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+  await settle();
+
+  assert.equal(document.activeElement, document.querySelector('main input[type="search"]'));
+  assert.equal(document.querySelector('main input[type="search"]').value, 'ru');
+});
