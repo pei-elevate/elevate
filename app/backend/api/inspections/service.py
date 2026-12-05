@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from pathlib import Path
 
+from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import User, UserRole
@@ -16,6 +17,9 @@ from api.inspections.models import (
     RequestStatus,
 )
 from api.inspections.schemas import ResultIn
+from api.pagination import PageParams, SortParams, paginate_query
+
+FIRST_PAGE = PageParams(page=1, size=10)
 
 
 class RequestNotFound(Exception):
@@ -43,34 +47,66 @@ class ReportMissing(Exception):
 
 
 def list_assigned_requests(
-    db: Session, user: User, status: RequestStatus | None = None, text: str | None = None
-) -> list[InspectionRequest]:
-    """Only the requests assigned to the user's own company, never another company's.
+    db: Session,
+    user: User,
+    statuses: list[RequestStatus] | None = None,
+    text: str | None = None,
+    sort: SortParams | None = None,
+    page: PageParams = FIRST_PAGE,
+) -> tuple[list[InspectionRequest], int]:
+    """A page of the requests assigned to the user's own company, never another company's,
+    and how many there are in all.
 
     A user without a company (an account not set up yet) sees none.
     """
+    query = _assigned_query(user, statuses, text, sort)
+    return ([], 0) if query is None else paginate_query(db, query, page)
+
+
+def _assigned_query(
+    user: User,
+    statuses: list[RequestStatus] | None = None,
+    text: str | None = None,
+    sort: SortParams | None = None,
+) -> Select[tuple[InspectionRequest]] | None:
     if user.inspection_company_id is None:
-        return []
-    return repository.list_requests(
-        db, inspection_company_id=user.inspection_company_id, status=status, text=_clean(text)
+        return None
+    return repository.requests_query(
+        inspection_company_id=user.inspection_company_id,
+        statuses=statuses,
+        text=_clean(text),
+        sort=sort,
     )
 
 
 def list_requests(
     db: Session,
     user: User,
-    status: RequestStatus | None = None,
+    statuses: list[RequestStatus] | None = None,
     text: str | None = None,
     only_open: bool = False,
-    recent: int | None = None,
-) -> list[InspectionRequest]:
-    """The requests whose status the user follows (Check Request / Inspection Status).
+    sort: SortParams | None = None,
+    page: PageParams = FIRST_PAGE,
+) -> tuple[list[InspectionRequest], int]:
+    """A page of the requests whose status the user follows (Check Request / Inspection
+    Status), and how many there are in all.
 
     An owner sees the ones for their elevators, a maintenance company the ones for the
     elevators it maintains, the municipal manager all of them. Anyone else, or an owner or
     maintenance user without one set up, sees none. only_open leaves out the completed ones,
-    which stay in each elevator's history; recent keeps the most recent ones, for the dashboard.
+    which stay in each elevator's history.
     """
+    query = _followed_query(user, statuses, text, only_open, sort)
+    return ([], 0) if query is None else paginate_query(db, query, page)
+
+
+def _followed_query(
+    user: User,
+    statuses: list[RequestStatus] | None = None,
+    text: str | None = None,
+    only_open: bool = False,
+    sort: SortParams | None = None,
+) -> Select[tuple[InspectionRequest]] | None:
     if user.role == UserRole.MUNICIPAL_MANAGER:
         scope = {}
     elif user.role == UserRole.OWNER and user.owner_id is not None:
@@ -78,15 +114,14 @@ def list_requests(
     elif user.role == UserRole.MAINTENANCE and user.maintenance_company_id is not None:
         scope = {"maintenance_company_id": user.maintenance_company_id}
     else:
-        return []
-    return repository.list_requests(
-        db,
+        return None
+    return repository.requests_query(
         **scope,
-        status=status,
+        statuses=statuses,
         only_open=only_open,
-        recent=recent,
         text=_clean(text),
         with_inspection_company=True,
+        sort=sort,
     )
 
 

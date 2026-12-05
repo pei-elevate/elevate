@@ -141,7 +141,7 @@ def requests(
 
 def numbers(response) -> list[str]:
     assert response.status_code == 200
-    return [r["process_number"] for r in response.json()]
+    return [r["process_number"] for r in response.json()["items"]]
 
 
 def test_requires_a_user(client: TestClient, requests):
@@ -176,7 +176,7 @@ def test_lists_awaiting_scheduling_first_then_oldest_first(
 
 
 def test_returns_the_elevator_and_the_contact_but_not_the_owner(client: TestClient, requests):
-    scheduled = client.get(URL, headers=COMPANY_A).json()[1]
+    scheduled = client.get(URL, headers=COMPANY_A).json()["items"][1]
 
     assert scheduled["status"] == "scheduled"
     assert scheduled["type"] == "periodic"
@@ -196,7 +196,7 @@ def test_returns_the_elevator_and_the_contact_but_not_the_owner(client: TestClie
 
 
 def test_a_completed_request_has_its_result(client: TestClient, requests):
-    completed = client.get(URL, headers=COMPANY_A).json()[2]
+    completed = client.get(URL, headers=COMPANY_A).json()["items"][2]
 
     assert completed["inspection"] == {
         "performed_date": "2025-03-03",
@@ -248,3 +248,21 @@ def test_a_user_without_a_company_sees_nothing(client: TestClient, db: Session, 
     db.flush()
 
     assert numbers(client.get(URL, headers={"X-User-Id": "new"})) == []
+
+
+# Pages and sorting (ELEV-64)
+
+
+def test_assigned_page_scoped_to_company(client: TestClient, requests):
+    page = client.get(URL, headers=COMPANY_A, params={"size": 2}).json()
+    assert page["total"] == 3 and (page["page"], page["size"]) == (1, 2)
+    assert [r["process_number"] for r in page["items"]] == ["2026/0377", "2026/0341"]
+    assert client.get(URL, headers=COMPANY_B).json()["total"] == 1
+
+
+def test_assigned_sort_and_repeatable_status(client: TestClient, requests):
+    response = client.get(
+        f"{URL}?status=awaiting_scheduling&status=scheduled&sort=submitted_at&dir=desc",
+        headers=COMPANY_A,
+    )
+    assert numbers(response) == ["2026/0377", "2026/0341"]

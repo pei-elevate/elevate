@@ -285,7 +285,7 @@ def test_an_invalid_report_is_refused(
 def test_the_history_shows_the_result(client: TestClient, requests: Requests):
     submit(client, requests.scheduled, APPROVED)
 
-    listed = client.get("/api/inspections/assigned", headers=COMPANY_A).json()
+    listed = client.get("/api/inspections/assigned", headers=COMPANY_A).json()["items"]
     done = next(r for r in listed if r["process_number"] == "2026/0341")
     assert done["status"] == "completed"
     assert done["inspection"]["result"] == "approved"
