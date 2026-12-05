@@ -43,6 +43,10 @@ extend-select = ["S", "SIM", "C4", "PERF", "ASYNC", "PT", "RUF"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.coverage.report]
+# With --cov (as in CI), fail when the coverage of api/ drops below this.
+fail_under = 85
+
 [tool.pyrefly]
 python-interpreter-path = ".venv/bin/python3"
 # Type-check the app code; tests only need to run.

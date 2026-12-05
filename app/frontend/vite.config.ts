@@ -15,6 +15,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**'],
+      // `test:coverage` (e o CI) falha se a cobertura descer abaixo destes valores.
+      thresholds: { lines: 80, statements: 78, branches: 78, functions: 70 },
     },
   },
 });
