@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session
 
 from api.accounts.models import User, UserRole
 from api.auth import require_role
+from api.config import settings
 from api.database import get_db
 from api.inspections import reports, service
 from api.inspections.models import InspectionRequest, RequestStatus
 from api.inspections.schemas import (
     LOCAL_TIME,
     AssignedRequestOut,
+    InspectionSettingsOut,
     RequestCountsOut,
     RequestStatusOut,
     ResultIn,
@@ -157,6 +159,13 @@ def schedule_request(
     now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
     with http_errors():
         return service.schedule_request(db, user, request_id, body.scheduled_at, now)
+
+
+@router.get("/settings", response_model=InspectionSettingsOut)
+def inspection_settings(_: InspectionUser) -> InspectionSettingsOut:
+    """The municipality's rules for the result form: the days the owner has, after a failed
+    inspection, to request the re-inspection (and so the deadline to correct it)."""
+    return InspectionSettingsOut(reinspection_request_days=settings.reinspection_request_days)
 
 
 @router.post("/requests/{request_id}/result", response_model=AssignedRequestOut)

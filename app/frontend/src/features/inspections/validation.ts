@@ -29,13 +29,7 @@ export function validateResult(v: Values, file: Upload | null, today = localToda
 
   if (v.performed > today) errors.performed = 'A data de realização não pode ser futura.';
 
-  if (v.result === 'Reprovada') {
-    required('nonconformities', 'as não conformidades');
-    required('deadline', 'o prazo de correção');
-
-    if (v.deadline && v.deadline < v.performed)
-      errors.deadline = 'O prazo deve ser posterior à data de realização.';
-  }
+  if (v.result === 'Reprovada') required('nonconformities', 'as não conformidades');
 
   if (v.result === 'Aprovada') {
     required('validUntil', 'a validade do certificado');
@@ -47,7 +41,11 @@ export function validateResult(v: Values, file: Upload | null, today = localToda
   if (!file) errors.document = 'Anexe o relatório ou certificado em PDF.';
 
   validateDocument(file, errors);
-  validateDateFields(v, ['performed', v.result === 'Aprovada' ? 'validUntil' : 'deadline'], errors);
+  validateDateFields(
+    v,
+    v.result === 'Aprovada' ? ['performed', 'validUntil'] : ['performed'],
+    errors,
+  );
 
   return errors;
 }

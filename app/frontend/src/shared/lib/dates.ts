@@ -45,6 +45,14 @@ export function isTime(value: string) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
+/** Data AAAA-MM-DD `days` dias depois de `iso`, também AAAA-MM-DD. */
+export function addDays(iso: string, days: number) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+
+  return d.toISOString().slice(0, 10);
+}
+
 export function localToday() {
   const d = new Date();
 

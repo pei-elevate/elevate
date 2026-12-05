@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { usePrototype } from '@/app/state';
 import { resultError, submitResult } from '@/features/inspections/api';
+import { CorrectionDeadline } from '@/features/inspections/CorrectionDeadline';
 import {
   RequestBreadcrumb,
   RequestSummary,
@@ -29,7 +30,7 @@ export function InspectionResultForm() {
     initial: { result: 'Aprovada', performed: localToday() },
   });
   const { values, file, field, upload } = form;
-  // Enquanto a data de realização não está completa, a validade e o prazo contam de hoje.
+  // Enquanto a data de realização não está completa, a validade conta de hoje.
   const performedOrToday = isISODate(values.performed) ? values.performed : localToday();
   const parent = 'atribuidas';
   const back = () => s.go(parent);
@@ -120,17 +121,19 @@ export function InspectionResultForm() {
               type: 'date',
               max: localToday(),
             })}
-            {values.result === 'Aprovada'
-              ? field('validUntil', 'Certificado válido até', {
-                  required: true,
-                  type: 'date',
-                  min: performedOrToday,
-                })
-              : field('deadline', 'Prazo de correção', {
-                  required: true,
-                  type: 'date',
-                  min: performedOrToday,
-                })}
+            {values.result === 'Aprovada' ? (
+              field('validUntil', 'Certificado válido até', {
+                required: true,
+                type: 'date',
+                min: performedOrToday,
+              })
+            ) : (
+              <CorrectionDeadline
+                role={s.route.role}
+                performed={values.performed}
+                company={request.company ?? 'empresa de manutenção'}
+              />
+            )}
             {field('nonconformities', 'Não conformidades', {
               type: 'textarea',
               wide: true,

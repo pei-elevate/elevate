@@ -100,18 +100,17 @@ class ScheduleRequest(BaseModel):
 class ResultIn(BaseModel):
     """The verdict the inspection company submits after the visit (Submit Inspection Results).
 
-    Approved needs the certificate's validity; failed needs the nonconformities and the
-    deadline to correct them. Whether performed_date is in the future is checked by the service,
-    which knows today's date.
+    Approved needs the certificate's validity; failed needs the nonconformities. The deadline
+    to correct them is not sent: the service sets it from the municipality's setting. Whether
+    performed_date is in the future is checked by the service, which knows today's date.
     """
 
     result: InspectionResult
     performed_date: date
     valid_until: date | None = None
-    correction_deadline: date | None = None
     nonconformities: str | None = None
 
-    @field_validator("valid_until", "correction_deadline", "nonconformities", mode="before")
+    @field_validator("valid_until", "nonconformities", mode="before")
     @classmethod
     def blank_is_none(cls, value: object) -> object:
         """A form sends the fields it does not use as empty text."""
@@ -124,12 +123,15 @@ class ResultIn(BaseModel):
         if self.result == InspectionResult.APPROVED:
             if self.valid_until is None or self.valid_until <= self.performed_date:
                 raise ValueError("An approved inspection needs a validity after its date")
-            self.correction_deadline = None
             self.nonconformities = None
         else:
             if not self.nonconformities:
                 raise ValueError("A failed inspection needs its nonconformities")
-            if self.correction_deadline is None or self.correction_deadline < self.performed_date:
-                raise ValueError("A failed inspection needs a deadline from its date on")
             self.valid_until = None
         return self
+
+
+class InspectionSettingsOut(BaseModel):
+    """The municipality's rules the inspection forms need to show."""
+
+    reinspection_request_days: int
