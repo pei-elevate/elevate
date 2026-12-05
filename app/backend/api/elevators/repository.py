@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import any_, func, or_, select
+from sqlalchemy import ARRAY, Integer, any_, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, joinedload
 
@@ -106,6 +106,11 @@ def list_elevators(
     return list(db.scalars(query))
 
 
+def _id_array(ids: list[int]):
+    """The ids as a single array parameter, to compare with = ANY."""
+    return literal(ids, ARRAY(Integer))
+
+
 def last_inspections(db: Session, elevator_ids: list[int]) -> dict[int, Inspection]:
     """The last completed inspection of each elevator: the most recent performed_date and,
     on the same day, the highest id.
@@ -115,7 +120,7 @@ def last_inspections(db: Session, elevator_ids: list[int]) -> dict[int, Inspecti
     query = (
         select(InspectionRequest.elevator_id, Inspection)
         .join(Inspection, Inspection.request_id == InspectionRequest.id)
-        .where(InspectionRequest.elevator_id == any_(elevator_ids))
+        .where(InspectionRequest.elevator_id == any_(_id_array(elevator_ids)))
         .ext(distinct_on(InspectionRequest.elevator_id))
         .order_by(
             InspectionRequest.elevator_id, Inspection.performed_date.desc(), Inspection.id.desc()
@@ -129,7 +134,7 @@ def latest_requests(db: Session, elevator_ids: list[int]) -> dict[int, Inspectio
     one array parameter, as in last_inspections."""
     query = (
         select(InspectionRequest)
-        .where(InspectionRequest.elevator_id == any_(elevator_ids))
+        .where(InspectionRequest.elevator_id == any_(_id_array(elevator_ids)))
         .ext(distinct_on(InspectionRequest.elevator_id))
         .order_by(
             InspectionRequest.elevator_id,
