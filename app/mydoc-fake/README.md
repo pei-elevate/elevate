@@ -4,7 +4,7 @@ Stands in for the CMA's MyDoc (AIRC) until Elevate can reach the real one (ELEV-
 
 Applicants submit form 3658 ("Inspeção periódica de elevadores") in MyNet, and MyDoc registers it with a process number and a "Registado em" date. Elevate has no screen to create inspection requests: it fetches them from MyDoc. The real connection goes through AIRC's MyNet Services (SOAP) and needs a paid credential that the CMA has to ask AIRC for, so for now this small FastAPI app plays MyDoc. It only does what Elevate uses: list the registered requests and register a new one.
 
-When the real MyDoc arrives, this folder goes away and only `app/backend/api/mydoc/client.py` changes. How Elevate fetches and checks the requests is in [docs/architecture/README.md](../../docs/architecture/README.md#inspection-requests-from-mydoc).
+When the real MyDoc arrives, this folder goes away and only `app/backend/api/mydoc/client.py` changes. How Elevate fetches and checks the requests is in [docs/architecture/ARCHITECTURE.md](../../docs/architecture/ARCHITECTURE.md#inspection-requests-from-mydoc).
 
 ## Run it
 

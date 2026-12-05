@@ -61,6 +61,12 @@ Enum notice_type {
   missing_registration [note: 'Alerta ao proprietário de um alvará sem registo']
 }
 
+Enum email_status {
+  pending [note: 'Por enviar, ou a tentar de novo']
+  sent [note: 'Enviado']
+  failed [note: 'Falhou, sem mais tentativas']
+}
+
 Enum complaint_status {
   open
   resolved
@@ -204,13 +210,33 @@ Table notices {
   permit_id int [ref: > permits.id, null, note: 'Só quando type = missing_registration']
   sent_by int [ref: > users.id, null, note: 'Null quando o aviso é automático']
 
+  due_date date [null, note: 'Só quando type = inspection_due: o prazo a que o lembrete se refere']
+  days_before smallint [null, note: 'Só quando type = inspection_due: 60 ou 30']
+
   subject varchar [not null]
   body text [not null]
   recipients varchar [not null, note: 'Nomes e emails dos destinatários no momento do envio']
 
   created_at timestamp [default: `now()`]
 
-  Note: 'Avisos / ofícios enviados por email. Os destinatários são o proprietário e a empresa de manutenção do elevador, ou o proprietário do alvará.'
+  indexes {
+    (elevator_id, due_date, days_before) [unique, note: 'Só um lembrete por elevador, prazo e limiar. Parcial: onde type = inspection_due']
+  }
+
+  Note: 'Avisos / ofícios enviados por email. Os destinatários são o proprietário e a empresa de manutenção do elevador, ou o proprietário do alvará. Os lembretes automáticos do prazo da inspeção vão só para o proprietário.'
+}
+
+Table notice_emails {
+  id int [pk, increment]
+  notice_id int [ref: > notices.id, not null]
+
+  to_address varchar [not null]
+  status email_status [not null, default: 'pending']
+  attempts int [not null, default: `0`]
+  last_error text [null]
+  sent_at timestamp [null]
+
+  Note: 'O email de um aviso a cada destinatário. Uma tentativa falhada continua pending e é repetida até 3 dias depois de o aviso ser criado; depois fica failed.'
 }
 
 Table complaints {
