@@ -84,15 +84,80 @@ export function Pagination({
   if (pages <= 1) return null;
 
   const nav = (
+    <PageNav
+      page={page}
+      pages={pages}
+      first={start + 1}
+      last={start + items.length}
+      total={total}
+      onChange={setPage}
+    />
+  );
+
+  return footer ? <div className="panel-footer pagination-footer">{nav}</div> : nav;
+}
+
+/**
+ * Navegação de uma lista paginada no servidor: o total vem da resposta e as linhas da página
+ * atual não estão todas em memória. Não aparece quando a lista cabe numa só página.
+ */
+export function ServerPagination({
+  page,
+  pages,
+  size,
+  total,
+  onChange,
+  footer = false,
+}: {
+  page: number;
+  pages: number;
+  size: number;
+  total: number;
+  onChange: (page: number) => void;
+  footer?: boolean;
+}) {
+  if (pages <= 1) return null;
+
+  const first = (page - 1) * size + 1;
+  const nav = (
+    <PageNav
+      page={page}
+      pages={pages}
+      first={first}
+      last={Math.min(total, first + size - 1)}
+      total={total}
+      onChange={onChange}
+    />
+  );
+
+  return footer ? <div className="panel-footer pagination-footer">{nav}</div> : nav;
+}
+
+function PageNav({
+  page,
+  pages,
+  first,
+  last,
+  total,
+  onChange,
+}: {
+  page: number;
+  pages: number;
+  first: number;
+  last: number;
+  total: number;
+  onChange: (page: number) => void;
+}) {
+  return (
     <nav className="pagination" aria-label="Paginação">
       <span className="pagination-range">
-        {start + 1}–{start + items.length} de {total}
+        {first}–{last} de {total}
       </span>
       <button
         type="button"
         className="pagination-button"
         aria-label="Página anterior"
-        onClick={() => setPage(page - 1)}
+        onClick={() => onChange(page - 1)}
         disabled={page === 1}
       >
         <Chevron direction="left" />
@@ -110,7 +175,7 @@ export function Pagination({
             className="pagination-button page"
             aria-label={`Página ${n}`}
             aria-current={n === page ? 'page' : undefined}
-            onClick={() => setPage(n)}
+            onClick={() => onChange(n)}
           >
             {n}
           </button>
@@ -120,15 +185,13 @@ export function Pagination({
         type="button"
         className="pagination-button"
         aria-label="Página seguinte"
-        onClick={() => setPage(page + 1)}
+        onClick={() => onChange(page + 1)}
         disabled={page === pages}
       >
         <Chevron direction="right" />
       </button>
     </nav>
   );
-
-  return footer ? <div className="panel-footer pagination-footer">{nav}</div> : nav;
 }
 
 /** Seta das páginas anterior e seguinte, na cor do texto do botão. */

@@ -21,7 +21,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown };
+type Options = { method?: string; body?: unknown; signal?: AbortSignal };
 
 /**
  * Pedido ao backend (`/api…`) em nome do perfil. Respostas fora de 2xx lançam `ApiError`.
@@ -43,7 +43,7 @@ export async function apiFile(path: string, role: Role): Promise<{ blob: Blob; n
   return { blob: await response.blob(), name };
 }
 
-async function send(path: string, role: Role, { method = 'GET', body }: Options = {}) {
+async function send(path: string, role: Role, { method = 'GET', body, signal }: Options = {}) {
   const form = body instanceof FormData;
   const response = await fetch(`/api${path}`, {
     method,
@@ -52,6 +52,7 @@ async function send(path: string, role: Role, { method = 'GET', body }: Options 
       ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+    signal,
   });
 
   if (!response.ok) {
