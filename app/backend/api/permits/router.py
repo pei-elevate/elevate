@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Annotated
 
@@ -20,7 +20,7 @@ UrbanPlanning = Annotated[User, Depends(require_role(UserRole.URBAN_PLANNING))]
 
 
 @contextmanager
-def http_errors() -> Iterator[None]:
+def http_errors() -> Generator[None]:
     """Turn the service's errors into HTTP responses."""
     try:
         yield

@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Annotated
 
@@ -27,7 +27,7 @@ Reader = Annotated[User, Depends(require_role(UserRole.MUNICIPAL_MANAGER, UserRo
 
 
 @contextmanager
-def http_errors() -> Iterator[None]:
+def http_errors() -> Generator[None]:
     """Turn the service's errors into HTTP responses."""
     try:
         yield

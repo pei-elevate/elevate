@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated
@@ -45,7 +45,7 @@ Text = Annotated[str | None, Query(max_length=100)]
 
 
 @contextmanager
-def http_errors() -> Iterator[None]:
+def http_errors() -> Generator[None]:
     """Turn the service's errors into HTTP responses."""
     try:
         yield

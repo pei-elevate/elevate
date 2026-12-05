@@ -183,9 +183,11 @@ class ElevatorOut(ElevatorSummaryOut):
     equipment_type: EquipmentType
     service_date: date
     created_at: datetime | None
-    owner: OwnerOut
-    maintenance_company: ContactOut
-    inspection_company: ContactOut | None
+    # The page shows more than the name of each one. Pydantic allows the narrower types; a type
+    # checker refuses them because the fields could be reassigned, which these schemas never are.
+    owner: OwnerOut  # pyrefly: ignore[bad-override]
+    maintenance_company: ContactOut  # pyrefly: ignore[bad-override]
+    inspection_company: ContactOut | None  # pyrefly: ignore[bad-override]
     last_inspection: LastInspectionOut | None
     # Only for the municipal manager.
     permit: PermitSummary | None
