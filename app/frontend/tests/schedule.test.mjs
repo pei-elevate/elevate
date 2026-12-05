@@ -190,6 +190,19 @@ test('a lista para agendar mostra os pedidos por agendar da API', async () => {
   assert.equal(badge('Agendar inspeções'), '2');
 });
 
+test('para agendar não se ordena pela data da inspeção, que nenhum pedido tem', async () => {
+  const fetch = stubApi(() => assigned);
+  await mount('inspecao', '/agendar?sort=scheduled_at&dir=desc');
+
+  const sortable = [...document.querySelectorAll('main th button')].map((b) => b.textContent);
+  assert.ok(sortable.some((label) => label.startsWith('Processo / data')));
+  assert.ok(!sortable.some((label) => label.startsWith('Data da inspeção')));
+  // Uma ordenação pela data colada no URL é ignorada.
+  const urls = fetch.mock.calls.map(([url]) => String(url)).filter((u) => u.includes('/assigned?'));
+  assert.ok(urls.length > 0);
+  assert.ok(urls.every((u) => !u.includes('sort=scheduled_at')));
+});
+
 test('a empresa de inspeção vê a referência sem ligação para a ficha', async () => {
   // Este perfil não consulta elevadores (a API dá 403): a ligação acabava em «não encontrado».
   stubApi(() => assigned);

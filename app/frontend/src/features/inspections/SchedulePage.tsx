@@ -11,7 +11,8 @@ import { usePrototype } from '@/app/state';
 
 const options = {
   fixed: { status: 'awaiting_scheduling' },
-  allowed: { sort: ['process_number', 'submitted_at', 'scheduled_at'], dir: ['asc', 'desc'] },
+  // Nenhum pedido por agendar tem data da inspeção: ordenar por ela não mudava nada.
+  allowed: { sort: ['process_number', 'submitted_at'], dir: ['asc', 'desc'] },
 };
 
 // Ponto de partida do menu «Agendar»: os pedidos atribuídos (da API) que ainda não têm data.
@@ -43,6 +44,7 @@ export function SchedulePage() {
           <RequestTable
             items={list.items}
             assigned
+            unscheduled
             sort={{
               sort: typeof list.params.sort === 'string' ? list.params.sort : undefined,
               dir: typeof list.params.dir === 'string' ? list.params.dir : undefined,

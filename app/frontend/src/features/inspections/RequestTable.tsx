@@ -14,11 +14,14 @@ export function RequestTable({
   items,
   assigned = false,
   open = false,
+  unscheduled = false,
   sort,
 }: {
   items: Request[];
   assigned?: boolean;
   open?: boolean;
+  /** Só pedidos ainda sem data: a data da inspeção não ordena nada. */
+  unscheduled?: boolean;
   /** Ordenação no servidor: n.º de processo e data da inspeção. */
   sort?: SortState;
 }) {
@@ -36,7 +39,12 @@ export function RequestTable({
         'Estado',
         ...(open
           ? []
-          : [{ label: 'Data da inspeção', field: 'scheduled_at' }, ...(assigned ? ['Ação'] : [])]),
+          : [
+              unscheduled
+                ? 'Data da inspeção'
+                : { label: 'Data da inspeção', field: 'scheduled_at' },
+              ...(assigned ? ['Ação'] : []),
+            ]),
       ]}
     >
       {items.map((r) => {
