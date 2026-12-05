@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, test, vi } from 'vitest';
 import { toQuery } from '@/shared/api/page';
 import { useServerList } from '@/shared/lib/useServerList';
+import { DataTable } from '@/shared/ui/DataTable';
 import { ServerPagination } from '@/shared/ui/Pagination';
 import { SortHeader } from '@/shared/ui/SortHeader';
 
@@ -235,4 +236,48 @@ test('uma pesquisa com mais de 100 caracteres segue cortada', async () => {
   await mount(fetchPage, {}, `/lista?q=${'a'.repeat(150)}`);
 
   assert.equal(sent(fetchPage).q, 'a'.repeat(100));
+});
+
+test('as colunas de uma tabela ordenável não mudam de largura com outras linhas', async () => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    disconnect() {}
+  };
+  // O jsdom não mede: cada cabeçalho «mede» o comprimento do texto da coluna mais larga.
+  const widths = { Referência: 100, Morada: 300 };
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      return this.tagName === 'TH' ? (widths[this.textContent.replace(/[▲▼↕]/g, '')] ?? 0) : 0;
+    },
+  });
+  const table = (rows) =>
+    createElement(
+      DataTable,
+      {
+        headers: [{ label: 'Referência', field: 'reference' }, 'Morada'],
+        sort: { onSort() {} },
+      },
+      rows.map((r) =>
+        createElement('tr', { key: r }, createElement('td', null, r), createElement('td', null, r)),
+      ),
+    );
+  try {
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root.render(table(['a'])));
+    const cols = () => [...container.querySelectorAll('col')].map((c) => c.style.width);
+    assert.deepEqual(cols(), ['25%', '75%']);
+
+    widths.Referência = 250;
+    await act(async () => root.render(table(['uma linha muito mais comprida'])));
+    assert.deepEqual(cols(), ['25%', '75%']);
+    assert.ok(container.querySelector('table').classList.contains('fixed-columns'));
+    assert.equal(container.querySelector('table').style.getPropertyValue('--table-width'), '400px');
+  } finally {
+    if (descriptor) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', descriptor);
+    else delete HTMLElement.prototype.offsetWidth;
+  }
 });

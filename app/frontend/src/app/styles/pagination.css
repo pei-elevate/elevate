@@ -78,6 +78,10 @@
 }
 
 .sort-indicator {
+  /* Largura fixa: trocar ↕ por ▲ ou ▼ não alarga a coluna. */
+  display: inline-block;
+  width: 1em;
+  text-align: center;
   color: var(--muted);
   font-size: 11px;
 }
