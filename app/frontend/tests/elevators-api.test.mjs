@@ -160,6 +160,9 @@ test('um aviso da API fica com o corpo e o tipo em português', () => {
     toNotice({ ...notice, type: 'correction_confirmed' }, '01.05.0079').type,
     'Automático',
   );
+  // ELEV-76: os avisos do dia a seguir ao prazo também são automáticos.
+  for (const type of ['correction_overdue', 'reinspection_deadline'])
+    assert.equal(toNotice({ ...notice, type }, '01.05.0079').type, 'Automático');
 });
 
 test('uma resposta depois de cancelar não é entregue', async () => {
