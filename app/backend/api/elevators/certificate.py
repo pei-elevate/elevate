@@ -9,6 +9,8 @@ from api.inspections.models import InspectionResult
 # so the badge and the reminders never disagree.
 REMINDER_DAYS = (60, 30)
 DUE_SOON_DAYS = max(REMINDER_DAYS)
+# From the last reminder on, the deadline counts as an urgent notice on the manager's dashboard.
+URGENT_DAYS = min(REMINDER_DAYS)
 
 
 def certificate_status(

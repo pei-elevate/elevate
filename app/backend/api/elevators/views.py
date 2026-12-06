@@ -4,13 +4,13 @@ Kept apart from service.py, which handles the review of registrations.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
 from api.accounts.models import InspectionCompany, MaintenanceCompany, User, UserRole
 from api.elevators import repository
-from api.elevators.certificate import certificate_status
+from api.elevators.certificate import URGENT_DAYS, certificate_status
 from api.elevators.models import CertificateStatus, Elevator, RegistrationStatus
 from api.inspections.models import Inspection, InspectionRequest
 from api.notices.models import Notice
@@ -137,6 +137,32 @@ def count_by_status(views_: list[ElevatorView]) -> dict[CertificateStatus, int]:
     for v in views_:
         counts[v.certificate_status] += 1
     return counts
+
+
+@dataclass(frozen=True)
+class Indicators:
+    """What is pending today for the municipal manager (ELEV-67)."""
+
+    pending_validations: int  # Registrations waiting for review.
+    urgent_notices: int  # Certificates ending within URGENT_DAYS.
+    overdue_inspections: int  # Certificates already ended.
+
+
+def indicators(db: Session, today: date) -> Indicators:
+    views_ = _views(db, repository.list_elevators(db), today)
+    urgent_until = today + timedelta(days=URGENT_DAYS)
+    return Indicators(
+        pending_validations=repository.count_registrations(db, RegistrationStatus.PENDING_APPROVAL),
+        urgent_notices=sum(
+            1
+            for v in views_
+            if v.certificate_status == CertificateStatus.DUE_SOON
+            and v.last_inspection.valid_until <= urgent_until
+        ),
+        overdue_inspections=sum(
+            1 for v in views_ if v.certificate_status == CertificateStatus.OVERDUE
+        ),
+    )
 
 
 def _views(db: Session, elevators: list[Elevator], today: date) -> list[ElevatorView]:
