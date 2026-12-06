@@ -85,6 +85,7 @@ def _assigned_query(
         inspection_company_id=user.inspection_company_id,
         statuses=statuses,
         text=_clean(text),
+        hide_held=True,
         sort=sort,
     )
 
@@ -247,9 +248,9 @@ def _count(db: Session, query: Select[InspectionRequest] | None) -> dict[Request
 
 def get_assigned_request(db: Session, user: User, request_id: int) -> InspectionRequest:
     """The request, if it is assigned to the user's company. Another company's request is
-    reported as not found, so its existence is not revealed."""
+    reported as not found, so its existence is not revealed, and so is a held re-inspection."""
     request = repository.get_request(db, request_id)
-    if request is None or not _is_assigned(user, request):
+    if request is None or not _is_assigned(user, request) or repository.is_held(db, request.id):
         raise RequestNotFound
     return request
 
@@ -264,10 +265,11 @@ def _is_assigned(user: User, request: InspectionRequest) -> bool:
 def _own_request(db: Session, user: User, request_id: int) -> InspectionRequest:
     """The request, locked until the transaction ends, if it is assigned to the user's company.
 
-    Another company's request is reported as not found, so its existence is not revealed.
+    Another company's request is reported as not found, so its existence is not revealed, and
+    so is a re-inspection still held until the correction is confirmed (ELEV-76).
     """
     request = repository.get_request_for_update(db, request_id)
-    if request is None or not _is_assigned(user, request):
+    if request is None or not _is_assigned(user, request) or repository.is_held(db, request.id):
         raise RequestNotFound
     return request
 

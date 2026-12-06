@@ -1,4 +1,4 @@
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, with_expression
 
 from api.accounts.models import MaintenanceCompany
@@ -22,6 +22,7 @@ def requests_query(
     only_open: bool = False,
     text: str | None = None,
     with_inspection_company: bool = False,
+    hide_held: bool = False,
     sort: SortParams | None = None,
 ) -> Select[InspectionRequest]:
     """The query for requests, by status (awaiting scheduling first) and oldest first, or by
@@ -32,7 +33,8 @@ def requests_query(
     none, all of them. statuses keeps the ones in any of them, only_open leaves out the
     completed ones. text matches part of the process number, the internal reference, the
     address or the maintenance company's name. with_inspection_company also loads the
-    company that handles each request.
+    company that handles each request. hide_held leaves out the re-inspections whose failed
+    inspection is still awaiting correction (see held).
     """
     query = (
         select(InspectionRequest)
@@ -59,6 +61,8 @@ def requests_query(
         query = query.where(Elevator.owner_id == owner_id)
     if with_inspection_company:
         query = query.options(joinedload(InspectionRequest.inspection_company))
+    if hide_held:
+        query = query.where(~held())
     if only_open:
         query = query.where(InspectionRequest.status != RequestStatus.COMPLETED)
     if statuses:
@@ -181,3 +185,21 @@ def has_reinspection(db: Session, inspection_id: int) -> bool:
         InspectionRequest.original_inspection_id == inspection_id
     )
     return db.scalar(query.limit(1)) is not None
+
+
+def held() -> ColumnElement[bool]:
+    """Whether a request is a re-inspection held from the inspection company: the owner requested
+    it before the maintenance company confirmed the correction of the failed inspection, so there
+    is nothing to inspect yet (ELEV-76). It reaches the company once the correction is confirmed.
+    """
+    failed = aliased(Inspection)
+    return exists().where(
+        failed.id == InspectionRequest.original_inspection_id,
+        failed.failed_status == FailedInspectionStatus.ACTION_REQUIRED,
+    )
+
+
+def is_held(db: Session, request_id: int) -> bool:
+    """Whether the request is held from the inspection company (see held)."""
+    query = select(held()).where(InspectionRequest.id == request_id)
+    return bool(db.scalar(query))
