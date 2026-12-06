@@ -17,4 +17,8 @@ export interface Request {
   inspectionCompany?: string;
   // Id do elevador na API, para abrir a ficha.
   elevatorKey?: number;
+  // Reinspeção pedida antes de a manutenção confirmar a correção, e pedida depois do prazo
+  // (ELEV-76). Só o proprietário e o gestor as recebem.
+  correctionPending?: boolean;
+  pastDeadline?: boolean;
 }

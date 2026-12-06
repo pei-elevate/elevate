@@ -60,7 +60,11 @@ def requests_query(
     if owner_id is not None:
         query = query.where(Elevator.owner_id == owner_id)
     if with_inspection_company:
-        query = query.options(joinedload(InspectionRequest.inspection_company))
+        query = query.options(
+            joinedload(InspectionRequest.inspection_company),
+            # For the marks the owner and the manager see on a re-inspection (ELEV-76).
+            joinedload(InspectionRequest.original_inspection),
+        )
     if hide_held:
         query = query.where(~held())
     if only_open:

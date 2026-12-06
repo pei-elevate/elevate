@@ -9,6 +9,7 @@ import { Empty } from '@/shared/ui/Empty';
 import { Icon } from '@/shared/ui/Icon';
 import { usePrototype } from '@/app/state';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
+import { RequestMarks } from '@/features/inspections/RequestMarks';
 
 export function RequestTable({
   items,
@@ -79,6 +80,7 @@ export function RequestTable({
             <td>{r.scope}</td>
             <td>
               <Badge>{r.status}</Badge>
+              <RequestMarks request={r} />
             </td>
             {!open && (
               <>

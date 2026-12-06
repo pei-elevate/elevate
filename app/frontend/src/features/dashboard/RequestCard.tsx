@@ -4,6 +4,7 @@ import { Badge } from '@/shared/ui/Badge';
 import { Icon } from '@/shared/ui/Icon';
 import { Panel } from '@/shared/ui/Panel';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
+import { RequestMarks } from '@/features/inspections/RequestMarks';
 
 export function RequestCard({ request: r }: { request: Request }) {
   const download = useReportDownload();
@@ -20,6 +21,7 @@ export function RequestCard({ request: r }: { request: Request }) {
           </p>
         </div>
         <Badge>{r.status}</Badge>
+        <RequestMarks request={r} />
       </div>
       <ol className="stepper">
         {['Submetido', 'Validado', 'Agendado', 'Concluído'].map((step, i) => (

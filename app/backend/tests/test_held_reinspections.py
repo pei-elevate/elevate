@@ -206,3 +206,56 @@ def test_the_owner_and_the_manager_see_the_held_reinspection(
     response = client.get("/api/inspections/requests", headers=headers)
 
     assert "2026/0410" in numbers(response)
+
+
+# The marks the owner and the manager see on a re-inspection request (ELEV-76).
+
+
+def marks(client: TestClient, headers: dict) -> dict[str, tuple[bool, bool]]:
+    items = client.get("/api/inspections/requests", headers=headers).json()["items"]
+    return {r["process_number"]: (r["correction_pending"], r["past_deadline"]) for r in items}
+
+
+@pytest.mark.parametrize("headers", [OWNER, MANAGER], ids=["owner", "manager"])
+def test_a_reinspection_awaiting_the_correction_is_marked(
+    client: TestClient, requests: Requests, headers: dict
+):
+    seen = marks(client, headers)
+
+    assert seen["2026/0410"] == (True, False)  # held: correction not confirmed yet
+    assert seen["2026/0411"] == (False, False)  # the failure was already corrected
+    assert seen["2026/0412"] == (False, False)  # not a re-inspection
+
+
+def test_a_reinspection_requested_after_the_deadline_is_marked(
+    client: TestClient, db: Session, requests: Requests
+):
+    # Requested in MyDoc the day after the deadline (27/12/2026).
+    requests.held.submitted_at = datetime(2026, 12, 28, 9, 0)
+    db.flush()
+
+    assert marks(client, MANAGER)["2026/0410"] == (True, True)
+
+
+def test_requested_on_the_last_day_is_not_late(client: TestClient, db: Session, requests: Requests):
+    requests.held.submitted_at = datetime(2026, 12, 27, 23, 0)
+    db.flush()
+
+    assert marks(client, MANAGER)["2026/0410"] == (True, False)
+
+
+def test_the_mark_goes_once_corrected(client: TestClient, requests: Requests):
+    client.post(
+        f"/api/inspections/failed/{requests.pending_failure.id}/resolve",
+        json={"correction_notes": "Iluminação reparada."},
+        headers=MAINTENANCE,
+    )
+
+    assert marks(client, OWNER)["2026/0410"] == (False, False)
+
+
+def test_the_inspection_company_gets_no_marks(client: TestClient, requests: Requests):
+    item = client.get("/api/inspections/assigned", headers=INSPECTION).json()["items"][0]
+
+    assert "correction_pending" not in item
+    assert "past_deadline" not in item

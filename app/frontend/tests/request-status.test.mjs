@@ -448,3 +448,46 @@ test('o painel avisa quando os pedidos não carregam e tenta de novo', async () 
   await settle();
   assert.match(main(), /2026\/0388/);
 });
+
+// ELEV-76: a reinspeção pedida antes da correção, ou depois do prazo, vem marcada.
+const marked = apiRequest({
+  id: 9,
+  process_number: '2026/0410',
+  type: 'reinspection',
+  status: 'awaiting_scheduling',
+  scheduled_at: null,
+  correction_pending: true,
+  past_deadline: true,
+});
+
+test('um pedido acompanhado traz as marcas da reinspeção', () => {
+  const r = toTrackedRequest(marked);
+
+  assert.equal(r.correctionPending, true);
+  assert.equal(r.pastDeadline, true);
+  assert.equal(toTrackedRequest(apiRequest()).correctionPending, false);
+});
+
+test('o gestor vê as marcas da reinspeção na lista de pedidos', async () => {
+  stubApi(() => [marked, apiRequest()]);
+  await mount('gestor', '/pedidos');
+
+  const rows = [...document.querySelectorAll('main tbody tr')].map((tr) => tr.textContent);
+  const reinspection = rows.find((t) => t.includes('2026/0410'));
+  assert.match(reinspection, /Correção por confirmar/);
+  assert.match(reinspection, /Fora do prazo/);
+  const periodic = rows.find((t) => t.includes('2026/0341'));
+  assert.doesNotMatch(periodic, /Correção por confirmar|Fora do prazo/);
+});
+
+test('o proprietário vê as marcas no cartão do pedido, no painel', async () => {
+  stubApi(
+    () => [],
+    () => [],
+    () => [marked],
+  );
+  await mount('proprietario', '/painel');
+
+  assert.match(main(), /Correção por confirmar/);
+  assert.match(main(), /Fora do prazo/);
+});
