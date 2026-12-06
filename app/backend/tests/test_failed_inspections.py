@@ -410,3 +410,157 @@ def test_the_list_shows_the_correction(client: TestClient, failures: Failures):
 
     rows = {row["id"]: row for row in response.json()["items"]}
     assert rows[failures.a_pending.id]["correction_notes"] == "Reparado."
+
+
+# The owner is told when the correction is confirmed (ELEV-62, part 2).
+
+
+def correction_notices(db: Session, inspection: Inspection) -> list:
+    from sqlalchemy import select
+
+    from api.notices.models import Notice, NoticeType
+
+    elevator_id = db.get(InspectionRequest, inspection.request_id).elevator_id
+    return db.scalars(
+        select(Notice).where(
+            Notice.type == NoticeType.CORRECTION_CONFIRMED, Notice.elevator_id == elevator_id
+        )
+    ).all()
+
+
+def emails_of(db: Session, notice) -> list:
+    from sqlalchemy import select
+
+    from api.notices.models import NoticeEmail
+
+    return db.scalars(select(NoticeEmail).where(NoticeEmail.notice_id == notice.id)).all()
+
+
+def resolve_on(db: Session, failures: Failures, inspection: Inspection, now: datetime):
+    from sqlalchemy import select
+
+    from api.inspections import service
+
+    maintenance = db.scalar(select(User).where(User.external_id == "maintenance-a"))
+    return service.resolve_failed(db, maintenance, inspection.id, "Iluminação reparada.", now)
+
+
+def test_without_a_request_the_owner_gets_a_notice_and_an_email(db: Session, failures: Failures):
+    from api.notices.models import EmailStatus
+
+    resolve_on(db, failures, failures.a_pending, datetime(2026, 12, 7, 10, 32))
+
+    [notice] = correction_notices(db, failures.a_pending)
+    assert notice.subject == "Correção da inspeção reprovada confirmada"
+    assert notice.sent_by is None  # Automatic.
+    assert notice.recipients == "Condomínio Gravito 18 <owner@ex.pt>"
+    assert notice.created_at == datetime(2026, 12, 7, 10, 32)
+    assert "Elevar, Lda. confirmou a 07/12/2026" in notice.body
+    assert "01.05.0285" in notice.body
+    assert "Rua da Pega 14" in notice.body
+    assert "Iluminação reparada." in notice.body
+    assert "Pode pedir a reinspeção à Câmara Municipal de Aveiro até 27/12/2026." in notice.body
+    [email] = emails_of(db, notice)
+    assert email.to_address == "owner@ex.pt"
+    assert email.status == EmailStatus.PENDING
+
+
+def test_after_the_deadline_the_owner_is_told_to_request_it_soon(db: Session, failures: Failures):
+    resolve_on(db, failures, failures.a_pending, datetime(2026, 12, 28, 9, 0))
+
+    [notice] = correction_notices(db, failures.a_pending)
+    assert (
+        "O prazo para pedir a reinspeção terminou a 27/12/2026: peça-a o quanto antes."
+        in notice.body
+    )
+    assert "Pode pedir a reinspeção" not in notice.body
+    assert len(emails_of(db, notice)) == 1
+
+
+def test_on_the_last_day_the_owner_can_still_request_it(db: Session, failures: Failures):
+    resolve_on(db, failures, failures.a_pending, datetime(2026, 12, 27, 18, 0))
+
+    [notice] = correction_notices(db, failures.a_pending)
+    assert "até 27/12/2026" in notice.body
+
+
+def test_with_a_request_already_made_the_owner_gets_a_notice_only(db: Session, failures: Failures):
+    request = db.get(InspectionRequest, failures.a_pending.request_id)
+    db.add(
+        InspectionRequest(
+            process_number="2026/0400",
+            elevator_id=request.elevator_id,
+            inspection_company_id=request.inspection_company_id,
+            original_inspection_id=failures.a_pending.id,
+            type=RequestType.REINSPECTION,
+            equipment_type=EquipmentType.ELEVATOR,
+            status=RequestStatus.AWAITING_SCHEDULING,
+            submitted_at=datetime(2026, 12, 2),
+        )
+    )
+    db.flush()
+
+    resolve_on(db, failures, failures.a_pending, datetime(2026, 12, 7, 10, 32))
+
+    [notice] = correction_notices(db, failures.a_pending)
+    assert "A reinspeção que já pediu segue para agendamento." in notice.body
+    assert "Pode pedir a reinspeção" not in notice.body
+    assert emails_of(db, notice) == []
+
+
+@pytest.mark.parametrize(
+    ("which", "notes", "status"),
+    [
+        ("b_pending", "Reparado.", 404),
+        ("a_resolved", "Reparado.", 409),
+        ("a_pending", "   ", 422),
+    ],
+    ids=["another company", "already resolved", "empty text"],
+)
+def test_a_refused_correction_tells_nobody(
+    client: TestClient, db: Session, failures: Failures, which: str, notes: str, status: int
+):
+    inspection = getattr(failures, which)
+
+    assert resolve(client, inspection, notes).status_code == status
+    assert correction_notices(db, inspection) == []
+
+
+def test_the_owner_and_the_manager_see_the_notice_on_the_elevator(
+    client: TestClient, db: Session, failures: Failures
+):
+    from api.elevators.models import RegistrationStatus
+
+    request = db.get(InspectionRequest, failures.a_pending.request_id)
+    elevator = db.get(Elevator, request.elevator_id)
+    elevator.registration_status = RegistrationStatus.APPROVED
+    db.flush()
+
+    resolve(client, failures.a_pending, "Reparado.")
+
+    for headers in (OWNER, MANAGER):
+        notices = client.get(f"/api/elevators/{elevator.id}/notices", headers=headers).json()
+        assert [n["type"] for n in notices] == ["correction_confirmed"], headers
+
+
+def test_the_hourly_job_sends_the_email_once(db: Session, failures: Failures):
+    from api.reminders.service import send_pending_emails
+
+    class Sender:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, mails):
+            self.sent.extend(mails)
+            return [None] * len(mails)
+
+    resolve_on(db, failures, failures.a_pending, datetime(2026, 12, 7, 10, 32))
+    sender = Sender()
+
+    send_pending_emails(db, sender, datetime(2026, 12, 7, 10, 35))
+    send_pending_emails(db, sender, datetime(2026, 12, 7, 11, 30))
+
+    [mail] = sender.sent
+    assert mail.to == "owner@ex.pt"
+    assert mail.subject == "Correção da inspeção reprovada confirmada"
+    assert mail.body.startswith("Exmo.(a) Senhor(a),")

@@ -173,3 +173,11 @@ def get_failed_for_update(db: Session, inspection_id: int) -> Inspection | None:
 def get_failed(db: Session, inspection_id: int) -> Inspection | None:
     """The failed inspection as the list shows it, with its re-inspection status."""
     return db.scalars(failed_query().where(Inspection.id == inspection_id)).first()
+
+
+def has_reinspection(db: Session, inspection_id: int) -> bool:
+    """Whether a re-inspection was already requested for the failed inspection."""
+    query = select(InspectionRequest.id).where(
+        InspectionRequest.original_inspection_id == inspection_id
+    )
+    return db.scalar(query.limit(1)) is not None
