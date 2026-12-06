@@ -46,14 +46,17 @@ def create_followups(db: Session, today: date, now: datetime) -> list[Notice]:
     """
     created: list[Notice] = []
     for inspection in _candidates(db, today):
+        deadline = inspection.correction_deadline
+        if deadline is None:  # The query only returns ones with a deadline.
+            continue
         elevator = inspection.request.elevator
         corrected = inspection.failed_status == FailedInspectionStatus.RESOLVED
         requested = repository.has_reinspection(db, inspection.id)
         if corrected and requested:
             continue
         if not corrected:
-            created += _tell_maintenance(db, inspection, elevator, now)
-        created += _tell_owner(db, inspection, elevator, now, requested=requested)
+            created += _tell_maintenance(db, inspection, elevator, deadline, now)
+        created += _tell_owner(db, inspection, elevator, deadline, now, requested=requested)
     db.flush()
     return created
 
@@ -79,19 +82,19 @@ def _candidates(db: Session, today: date) -> list[Inspection]:
 
 
 def _tell_maintenance(
-    db: Session, inspection: Inspection, elevator: Elevator, now: datetime
+    db: Session, inspection: Inspection, elevator: Elevator, deadline: date, now: datetime
 ) -> list[Notice]:
     company = elevator.maintenance_company
     notice = _add(
         db,
         NoticeType.CORRECTION_OVERDUE,
         elevator,
-        inspection.correction_deadline,
+        deadline,
         message.MAINTENANCE_SUBJECT,
         message.maintenance_body(
             elevator,
             inspection.performed_date,
-            inspection.correction_deadline,
+            deadline,
             inspection.nonconformities or "",
         ),
         f"{company.name} <{company.email}>" if company.email else company.name,
@@ -115,6 +118,7 @@ def _tell_owner(
     db: Session,
     inspection: Inspection,
     elevator: Elevator,
+    deadline: date,
     now: datetime,
     *,
     requested: bool,
@@ -124,12 +128,12 @@ def _tell_owner(
         db,
         NoticeType.REINSPECTION_DEADLINE,
         elevator,
-        inspection.correction_deadline,
+        deadline,
         message.OWNER_WAITING_SUBJECT if requested else message.OWNER_SUBJECT,
         message.owner_body(
             elevator,
             inspection.performed_date,
-            inspection.correction_deadline,
+            deadline,
             requested=requested,
         ),
         f"{owner.name} <{owner.email}>",

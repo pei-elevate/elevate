@@ -132,6 +132,8 @@ def _followed_query(
         only_open=only_open,
         text=_clean(text),
         with_inspection_company=True,
+        # The owner and the manager see the held re-inspections, with their mark (ELEV-76).
+        hide_held=False,
         sort=sort,
     )
 
