@@ -13,10 +13,11 @@ from api.auth import require_role
 from api.config import settings
 from api.database import get_db
 from api.inspections import reports, service
-from api.inspections.models import InspectionRequest, RequestStatus
+from api.inspections.models import FailedInspectionStatus, InspectionRequest, RequestStatus
 from api.inspections.schemas import (
     LOCAL_TIME,
     AssignedRequestOut,
+    FailedInspectionOut,
     InspectionSettingsOut,
     RequestCountsOut,
     RequestStatusOut,
@@ -45,6 +46,12 @@ ReportReader = Annotated[
         )
     ),
 ]
+# Who follows the failed inspections: the maintenance company (its elevators) and the manager.
+FailedViewer = Annotated[
+    User,
+    Depends(require_role(UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
+]
+FailedStatuses = Annotated[list[FailedInspectionStatus] | None, Query(alias="failed_status")]
 Statuses = Annotated[list[RequestStatus] | None, Query(alias="status")]
 Paging = Annotated[PageParams, Depends(page_params)]
 Sorting = Annotated[
@@ -159,6 +166,26 @@ def schedule_request(
     now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
     with http_errors():
         return service.schedule_request(db, user, request_id, body.scheduled_at, now)
+
+
+@router.get("/failed", response_model=Page[FailedInspectionOut])
+def list_failed(
+    db: Db,
+    user: FailedViewer,
+    paging: Paging,
+    failed_status: FailedStatuses = None,
+    q: Text = None,
+) -> Page[FailedInspectionOut]:
+    """Failed inspections and whether they were corrected (Manage Failed Inspection): the
+    maintenance company's elevators, or all of them for the municipal manager, one page at a
+    time. The ones awaiting correction come first, by deadline."""
+    items, total = service.list_failed(db, user, failed_status, q, paging)
+    return Page[FailedInspectionOut](
+        items=[FailedInspectionOut.of(i) for i in items],
+        total=total,
+        page=paging.page,
+        size=paging.size,
+    )
 
 
 @router.get("/settings", response_model=InspectionSettingsOut)

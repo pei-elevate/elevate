@@ -321,6 +321,9 @@ def seed(db: Session) -> None:
         correction_deadline=date(2026, 10, 18),
         nonconformities="Porta de patamar sem encravamento eficaz.",
         failed_status=FailedInspectionStatus.RESOLVED,
+        # Corrected before the owner requested the re-inspection 2026/0362 (ELEV-62).
+        correction_notes="Encravamento da porta de patamar substituído e testado.",
+        resolved_at=datetime(2026, 10, 5, 15, 0),
         report_file="relatorio-2026-0270.pdf",
     )
     to_correct = Inspection(

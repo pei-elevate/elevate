@@ -5,7 +5,13 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from api.elevators.models import EquipmentType
-from api.inspections.models import InspectionResult, RequestStatus, RequestType
+from api.inspections.models import (
+    FailedInspectionStatus,
+    Inspection,
+    InspectionResult,
+    RequestStatus,
+    RequestType,
+)
 
 LOCAL_TIME = ZoneInfo("Europe/Lisbon")
 
@@ -135,3 +141,50 @@ class InspectionSettingsOut(BaseModel):
     """The municipality's rules the inspection forms need to show."""
 
     reinspection_request_days: int
+
+
+class CompanyName(OrmSchema):
+    name: str
+
+
+class FailedElevator(OrmSchema):
+    """Enough to find the elevator and open its page."""
+
+    id: int
+    internal_reference: str | None
+    address: str
+    maintenance_company: CompanyName
+
+
+class FailedInspectionOut(BaseModel):
+    """A failed inspection as the maintenance company and the municipal manager follow it
+    (Manage Failed Inspection): what failed, until when to correct it, whether it was
+    corrected, and where its re-inspection stands."""
+
+    id: int
+    request_id: int
+    process_number: str
+    elevator: FailedElevator
+    performed_date: date
+    correction_deadline: date | None
+    nonconformities: str | None
+    failed_status: FailedInspectionStatus | None
+    correction_notes: str | None
+    resolved_at: datetime | None
+    reinspection_status: RequestStatus | None
+
+    @classmethod
+    def of(cls, inspection: Inspection) -> Self:
+        return cls(
+            id=inspection.id,
+            request_id=inspection.request_id,
+            process_number=inspection.request.process_number,
+            elevator=FailedElevator.model_validate(inspection.request.elevator),
+            performed_date=inspection.performed_date,
+            correction_deadline=inspection.correction_deadline,
+            nonconformities=inspection.nonconformities,
+            failed_status=inspection.failed_status,
+            correction_notes=inspection.correction_notes,
+            resolved_at=inspection.resolved_at,
+            reinspection_status=inspection.reinspection_status,
+        )

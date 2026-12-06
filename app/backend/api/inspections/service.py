@@ -126,6 +126,37 @@ def _followed_query(
     )
 
 
+def list_failed(
+    db: Session,
+    user: User,
+    statuses: list[FailedInspectionStatus] | None = None,
+    text: str | None = None,
+    page: PageParams = FIRST_PAGE,
+) -> tuple[list[Inspection], int]:
+    """A page of the failed inspections the user follows (Manage Failed Inspection), and how
+    many there are in all.
+
+    A maintenance company sees the ones of the elevators it maintains, the municipal manager
+    all of them. A maintenance user without a company set up sees none.
+    """
+    query = _failed_query(user, statuses, text)
+    return ([], 0) if query is None else paginate_query(db, query, page)
+
+
+def _failed_query(
+    user: User,
+    statuses: list[FailedInspectionStatus] | None = None,
+    text: str | None = None,
+) -> Select[Inspection] | None:
+    if user.role == UserRole.MUNICIPAL_MANAGER:
+        scope = {}
+    elif user.role == UserRole.MAINTENANCE and user.maintenance_company_id is not None:
+        scope = {"maintenance_company_id": user.maintenance_company_id}
+    else:
+        return None
+    return repository.failed_query(**scope, statuses=statuses, text=_clean(text))
+
+
 def count_assigned_requests(db: Session, user: User) -> dict[RequestStatus, int]:
     """How many requests assigned to the user's company are in each status."""
     query = _assigned_query(user)
