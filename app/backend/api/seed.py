@@ -33,6 +33,7 @@ from api.inspections.models import (
     RequestStatus,
     RequestType,
 )
+from api.inspections.service import correction_deadline
 from api.notices.models import Notice, NoticeType
 from api.permits.models import Permit
 from api.reminders import message as reminder_message
@@ -299,7 +300,18 @@ def seed(db: Session) -> None:
         RequestStatus.COMPLETED,
         datetime(2024, 6, 20, 10, 0),
     )
-    db.add_all([failed_request, approved_request, due_soon_request, overdue_request])
+    # A failed inspection the maintenance company (Elevar) still has to correct (ELEV-62).
+    to_correct_request = request(
+        "2026/0385",
+        "01.05.0285",
+        datetime(2026, 10, 20),
+        RequestType.PERIODIC,
+        RequestStatus.COMPLETED,
+        datetime(2026, 11, 27, 10, 0),
+    )
+    db.add_all(
+        [failed_request, approved_request, due_soon_request, overdue_request, to_correct_request]
+    )
     db.flush()
 
     failed = Inspection(
@@ -311,6 +323,19 @@ def seed(db: Session) -> None:
         failed_status=FailedInspectionStatus.RESOLVED,
         report_file="relatorio-2026-0270.pdf",
     )
+    to_correct = Inspection(
+        request_id=to_correct_request.id,
+        performed_date=date(2026, 11, 27),
+        result=InspectionResult.FAILED,
+        # Computed like a submitted result: the date plus the owner's days to request the
+        # re-inspection (REINSPECTION_REQUEST_DAYS).
+        correction_deadline=correction_deadline(date(2026, 11, 27)),
+        nonconformities=(
+            "Iluminação da cabina insuficiente.\nBotão de alarme da cabina sem resposta."
+        ),
+        failed_status=FailedInspectionStatus.ACTION_REQUIRED,
+        report_file="relatorio-2026-0385.pdf",
+    )
     approved = Inspection(
         request_id=approved_request.id,
         performed_date=date(2025, 3, 3),
@@ -321,6 +346,7 @@ def seed(db: Session) -> None:
     db.add_all(
         [
             failed,
+            to_correct,
             approved,
             Inspection(
                 request_id=due_soon_request.id,

@@ -109,6 +109,77 @@ def test_elevator_keeps_dge_number(db):
     assert db.get(Elevator, without_dge.id).dge_number is None
 
 
+def test_an_inspection_keeps_what_was_corrected_and_when(db):
+    """ELEV-62: the maintenance company records what it corrected; the server, when."""
+    from datetime import date, datetime
+
+    from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner, OwnerType
+    from api.elevators.models import Elevator, EquipmentType
+    from api.inspections.models import (
+        FailedInspectionStatus,
+        Inspection,
+        InspectionRequest,
+        InspectionResult,
+        RequestStatus,
+        RequestType,
+    )
+
+    owner = Owner(type=OwnerType.CONDOMINIUM, name="Condomínio", nif="900000001", email="a@ex.pt")
+    maintenance = MaintenanceCompany(name="Elevar, Lda.")
+    inspector = InspectionCompany(name="Inspeave, Lda.", contract_start=date(2026, 1, 1))
+    db.add_all([owner, maintenance, inspector])
+    db.flush()
+    elevator = Elevator(
+        owner_id=owner.id,
+        maintenance_company_id=maintenance.id,
+        address="Rua de Viseu 12",
+        postal_code="3810-000",
+        parish="Glória e Vera Cruz",
+        service_date=date(2015, 1, 1),
+    )
+    db.add(elevator)
+    db.flush()
+
+    def failed(number: str, **fields) -> Inspection:
+        request = InspectionRequest(
+            process_number=number,
+            elevator_id=elevator.id,
+            inspection_company_id=inspector.id,
+            type=RequestType.PERIODIC,
+            equipment_type=EquipmentType.ELEVATOR,
+            status=RequestStatus.COMPLETED,
+            submitted_at=datetime(2026, 10, 1),
+        )
+        db.add(request)
+        db.flush()
+        inspection = Inspection(
+            request_id=request.id,
+            performed_date=date(2026, 11, 18),
+            result=InspectionResult.FAILED,
+            correction_deadline=date(2026, 12, 18),
+            nonconformities="Porta de patamar sem encravamento eficaz.",
+            report_file="r.pdf",
+            **fields,
+        )
+        db.add(inspection)
+        db.flush()
+        return inspection
+
+    corrected = failed(
+        "2026/9001",
+        failed_status=FailedInspectionStatus.RESOLVED,
+        correction_notes="Encravamento substituído.",
+        resolved_at=datetime(2026, 12, 6, 10, 32),
+    )
+    pending = failed("2026/9002", failed_status=FailedInspectionStatus.ACTION_REQUIRED)
+    db.expire_all()
+
+    assert db.get(Inspection, corrected.id).correction_notes == "Encravamento substituído."
+    assert db.get(Inspection, corrected.id).resolved_at == datetime(2026, 12, 6, 10, 32)
+    assert db.get(Inspection, pending.id).correction_notes is None
+    assert db.get(Inspection, pending.id).resolved_at is None
+
+
 def test_one_reminder_per_elevator_deadline_and_threshold(db):
     """The partial unique index: a repeated reminder is refused, other notices are not."""
     from datetime import date

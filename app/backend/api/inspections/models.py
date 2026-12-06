@@ -91,6 +91,10 @@ class Inspection(Base):
     failed_status: Mapped[FailedInspectionStatus | None] = mapped_column(
         pg_enum(FailedInspectionStatus, "failed_inspection_status")
     )
+    # Only when failed_status = resolved: what the maintenance company says it corrected, and
+    # when it confirmed it (set by the server, not typed).
+    correction_notes: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None]
     report_file: Mapped[str] = mapped_column(String)  # Report or certificate (PDF)
 
     created_at: Mapped[datetime | None] = mapped_column(server_default=func.now())
