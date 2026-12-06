@@ -131,7 +131,12 @@ export function ElevatorDetailsPage() {
   function sendNotice(elevator: Elevator) {
     s.confirm(
       'Enviar aviso de inspeção',
-      `Enviar um aviso de necessidade de inspeção do ${elevator.id} a ${elevator.owner} (proprietário) e a ${elevator.company} (empresa de manutenção)? Neste protótipo não será enviado correio eletrónico.`,
+      <>
+        <p>
+          {`Enviar um aviso de necessidade de inspeção do ${elevator.id} a ${elevator.owner} (proprietário)?`}
+        </p>
+        <p>Neste protótipo não será enviado correio eletrónico.</p>
+      </>,
       () => {
         s.setSimulatedNotices((items) => sendManualNotice(items, elevator));
         setTab('Avisos');

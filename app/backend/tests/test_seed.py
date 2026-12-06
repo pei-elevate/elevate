@@ -47,3 +47,18 @@ def test_the_seed_maintenance_company_has_a_failed_inspection_to_correct(db: Ses
     )
     assert inspection.correction_notes is None
     assert inspection.resolved_at is None
+
+
+def test_the_manual_notice_of_the_seed_goes_only_to_the_owner(db: Session):
+    """The maintenance company does not receive the «Inspeção necessária» notice: the owner is
+    the one who requests the inspection (decided with the team on 07/12/2026)."""
+    from api.notices.models import Notice, NoticeType
+    from api.seed import seed
+
+    seed(db)
+
+    manual = db.scalars(select(Notice).where(Notice.type == NoticeType.INSPECTION_REQUIRED)).all()
+    assert manual
+    for notice in manual:
+        assert "Elevar" not in notice.recipients
+        assert ";" not in notice.recipients

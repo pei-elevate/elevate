@@ -14,7 +14,8 @@ export function sendManualNotice(
       date: today,
       type: 'Manual',
       subject: 'Necessidade de inspeção',
-      recipients: `${elevator.owner} e ${elevator.company}`,
+      // Só o proprietário: é ele quem pede a inspeção (decidido com a equipa a 07/12).
+      recipients: elevator.owner,
     },
     ...notices,
   ];
