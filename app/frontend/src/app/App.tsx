@@ -34,7 +34,8 @@ function Interface() {
   const badges: Record<string, number> = {
     validacoes: s.pendingRegistrations?.length ?? 0,
     'nao-registados': s.permits?.filter((p) => p.status !== 'registered').length ?? 0,
-    reprovadas: s.failed.filter((f) => !f.resolved).length,
+    // As reprovadas por corrigir, contadas no servidor.
+    reprovadas: s.failedPending ?? 0,
     // Os atribuídos por concluir e os por agendar, contados no servidor.
     atribuidas: s.counts
       ? s.counts.assigned.total - (s.counts.assigned.byStatus.Concluído ?? 0)

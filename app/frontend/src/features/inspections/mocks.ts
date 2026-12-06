@@ -48,37 +48,6 @@ export const requests: Request[] = [
   },
 ];
 
-export const failedInspections = [
-  {
-    elevator: '01.05.0231',
-    date: '2026-09-18',
-    deadline: '2026-10-18',
-    resolved: true,
-    requestId: '',
-  },
-  {
-    elevator: '01.05.0154',
-    date: '2026-10-02',
-    deadline: '2026-11-01',
-    resolved: true,
-    requestId: '',
-  },
-  {
-    elevator: '01.05.0263',
-    date: '2026-10-15',
-    deadline: '2026-11-14',
-    resolved: false,
-    requestId: '',
-  },
-  {
-    elevator: '01.05.0285',
-    date: '2026-08-20',
-    deadline: '2026-09-19',
-    resolved: false,
-    requestId: '',
-  },
-];
-
 export const inspectionHistory = [
   {
     entry: '2024/0611',
