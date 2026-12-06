@@ -141,7 +141,34 @@ function stubApi(routes) {
   return fetch;
 }
 
-const paged = ['/elevators', '/inspections/requests', '/inspections/assigned'];
+const paged = [
+  '/elevators',
+  '/inspections/requests',
+  '/inspections/assigned',
+  '/inspections/failed',
+];
+
+// Uma reprovada do 01.05.0231 (id 5 na API), para as ligações à ficha (ELEV-62).
+const failedOf0231 = [
+  {
+    id: 1,
+    request_id: 1,
+    process_number: '2026/0270',
+    elevator: {
+      id: 5,
+      internal_reference: '01.05.0231',
+      address: 'Rua Eng. Von Haff 40',
+      maintenance_company: { name: 'Elevar, Lda.' },
+    },
+    performed_date: '2026-09-18',
+    correction_deadline: '2026-10-18',
+    nonconformities: 'Porta de patamar sem encravamento eficaz.',
+    failed_status: 'resolved',
+    correction_notes: null,
+    resolved_at: null,
+    reinspection_status: null,
+  },
+];
 
 const filterOptions = {
   parishes: ['Esgueira', 'Glória e Vera Cruz'],
@@ -461,7 +488,7 @@ test('um histórico que falha mostra o erro dentro da tabela', async () => {
 });
 
 test('as reprovadas e os pedidos abrem a ficha pelo id da API', async () => {
-  stubApi(api);
+  stubApi({ ...api, '/inspections/failed': failedOf0231 });
   const { router } = await mount('gestor', '/reprovadas');
 
   await click('Consultar 01.05.0231');
@@ -518,15 +545,14 @@ test('o painel do proprietário pagina no servidor e conta pelo servidor', async
   assert.equal(listCalls(fetch).at(-1).get('size'), '10');
 });
 
-test('as reprovadas abrem a ficha procurando o elevador pela referência', async () => {
-  const fetch = stubApi(api);
+test('as reprovadas abrem a ficha sem procurar o elevador: o id vem na lista', async () => {
+  const fetch = stubApi({ ...api, '/inspections/failed': failedOf0231 });
   const { router } = await mount('gestor', '/reprovadas');
-  // A página não carrega a lista toda dos elevadores.
-  assert.equal(listCalls(fetch).length, 0);
 
   await click('Consultar 01.05.0231');
   await settle();
-  assert.equal(listCalls(fetch).at(-1).get('q'), '01.05.0231');
+  // Nem a página nem o clique pedem a lista dos elevadores.
+  assert.equal(listCalls(fetch).length, 0);
   assert.equal(router.state.location.pathname, '/historico/5');
 });
 

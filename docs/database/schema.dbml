@@ -195,6 +195,8 @@ Table inspections {
   correction_deadline date [note: 'Prazo de correção, só quando result = failed']
   nonconformities text [note: 'Obrigatório quando result = failed']
   failed_status failed_inspection_status [note: 'Só quando result = failed']
+  correction_notes text [note: 'O que a manutenção corrigiu, só quando failed_status = resolved']
+  resolved_at timestamp [note: 'Quando a manutenção confirmou a correção, só quando failed_status = resolved']
   report_file varchar [not null, note: 'Relatório ou certificado (PDF)']
 
   created_at timestamp [default: `now()`]

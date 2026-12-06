@@ -20,11 +20,9 @@ import type { ApiRegistration } from '@/features/elevators/api';
 import { DocumentLink, SummaryReport } from '@/features/inspections/InspectionReport';
 import { getAssignedCounts, loadRecentRequests } from '@/features/inspections/api';
 import type { RequestCounts } from '@/features/inspections/api';
+import { countPendingFailed } from '@/features/inspections/failed';
 import type { Request as InspectionRequest } from '@/features/inspections/types';
-import {
-  failedInspections as seedFailedInspections,
-  requests as seedRequests,
-} from '@/features/inspections/mocks';
+import { requests as seedRequests } from '@/features/inspections/mocks';
 import { elevatorNotices as seedElevatorNotices } from '@/features/notices/mocks';
 import type { ElevatorNotice } from '@/features/notices/types';
 import { listPermits } from '@/features/permits/api';
@@ -116,7 +114,14 @@ function useModel(initialRole: Role) {
   const [recentReloads, setRecentReloads] = useState(0);
   // Avisos do botão «Enviar aviso de inspeção», ainda simulados: ficam até recarregar.
   const [simulatedNotices, setSimulatedNotices] = useState<ElevatorNotice[]>([]);
-  const [failed, setFailed] = useState(seedFailedInspections);
+  // Reprovadas por corrigir, para o contador do menu da manutenção e do gestor (ELEV-62).
+  // Guardadas com o perfil, como as contagens acima; null enquanto carregam.
+  const [savedFailedPending, setSavedFailedPending] = useState<{
+    role: Role;
+    count: number;
+  } | null>(null);
+  const failedPending = savedFailedPending?.role === route.role ? savedFailedPending.count : null;
+  const [failedPendingReloads, setFailedPendingReloads] = useState(0);
   const [message, setMessage] = useState('');
   // Página de onde se partiu, para o breadcrumb poder voltar a ela (ex.: painel → detalhes).
   const [origin, setOrigin] = useState<Origin | null>(null);
@@ -219,6 +224,19 @@ function useModel(initialRole: Role) {
       () => setSavedCounts(null),
     );
   }, [route.role, route.page, countsReloads]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e failedPendingReloads são gatilhos, para voltar a contar ao mudar de página ou depois de confirmar uma correção
+  useEffect(() => {
+    // Só a manutenção e o gestor acompanham as reprovadas.
+    const role = route.role;
+    if (role !== 'manutencao' && role !== 'gestor') return;
+
+    return load(
+      () => countPendingFailed(role),
+      (count) => setSavedFailedPending({ role, count }),
+      () => setSavedFailedPending(null),
+    );
+  }, [route.role, route.page, failedPendingReloads]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a página e recentReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
   useEffect(() => {
@@ -383,8 +401,8 @@ function useModel(initialRole: Role) {
     setSimulatedNotices,
     urbanNotices,
     setUrbanNotices,
-    failed,
-    setFailed,
+    failedPending,
+    reloadFailedPending: () => setFailedPendingReloads((n) => n + 1),
     message,
     setMessage,
     modal,

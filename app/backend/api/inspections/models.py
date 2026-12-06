@@ -2,7 +2,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import ForeignKey, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from api.accounts.models import InspectionCompany
 from api.database import Base, pg_enum
@@ -91,6 +91,16 @@ class Inspection(Base):
     failed_status: Mapped[FailedInspectionStatus | None] = mapped_column(
         pg_enum(FailedInspectionStatus, "failed_inspection_status")
     )
+    # Only when failed_status = resolved: what the maintenance company says it corrected, and
+    # when it confirmed it (set by the server, not typed).
+    correction_notes: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None]
     report_file: Mapped[str] = mapped_column(String)  # Report or certificate (PDF)
 
     created_at: Mapped[datetime | None] = mapped_column(server_default=func.now())
+
+    # The request this inspection is the result of (its process number and elevator).
+    request: Mapped[InspectionRequest] = relationship(foreign_keys=[request_id], viewonly=True)
+    # Loaded only by the failed inspections list: the status of the newest re-inspection
+    # requested for this failed inspection, None if none was.
+    reinspection_status: Mapped[RequestStatus | None] = query_expression()

@@ -1,9 +1,15 @@
 from sqlalchemy import Select, func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, with_expression
 
 from api.accounts.models import MaintenanceCompany
 from api.elevators.models import Elevator
-from api.inspections.models import InspectionRequest, RequestStatus
+from api.inspections.models import (
+    FailedInspectionStatus,
+    Inspection,
+    InspectionRequest,
+    InspectionResult,
+    RequestStatus,
+)
 from api.pagination import SortParams
 
 
@@ -70,6 +76,64 @@ def requests_query(
     return query
 
 
+def failed_query(
+    *,
+    maintenance_company_id: int | None = None,
+    statuses: list[FailedInspectionStatus] | None = None,
+    text: str | None = None,
+) -> Select[Inspection]:
+    """The query for failed inspections, the ones awaiting correction first, then by the
+    correction deadline (the nearest first) and id.
+
+    maintenance_company_id keeps the ones of the elevators that company maintains; with none,
+    all of them. statuses keeps the ones in any of them. text matches part of the process
+    number, the internal reference, the DGE number or the address. Each inspection comes with
+    its request, elevator and maintenance company, and the status of its newest re-inspection.
+    """
+    reinspection = aliased(InspectionRequest)
+    reinspection_status = (
+        select(reinspection.status)
+        .where(reinspection.original_inspection_id == Inspection.id)
+        .order_by(reinspection.submitted_at.desc(), reinspection.id.desc())
+        .limit(1)
+        .correlate(Inspection)
+        .scalar_subquery()
+    )
+    query = (
+        select(Inspection)
+        .join(Inspection.request)
+        .join(InspectionRequest.elevator)
+        .join(Elevator.maintenance_company)
+        .options(
+            contains_eager(Inspection.request)
+            .contains_eager(InspectionRequest.elevator)
+            .contains_eager(Elevator.maintenance_company),
+            with_expression(Inspection.reinspection_status, reinspection_status),
+        )
+        .where(Inspection.result == InspectionResult.FAILED)
+        .order_by(
+            Inspection.failed_status,
+            Inspection.correction_deadline.asc().nulls_last(),
+            Inspection.id,
+        )
+    )
+    if maintenance_company_id is not None:
+        query = query.where(Elevator.maintenance_company_id == maintenance_company_id)
+    if statuses:
+        query = query.where(Inspection.failed_status.in_(statuses))
+    if text:
+        pattern = f"%{_escape_like(text)}%"
+        query = query.where(
+            or_(
+                InspectionRequest.process_number.ilike(pattern, escape="\\"),
+                Elevator.internal_reference.ilike(pattern, escape="\\"),
+                Elevator.dge_number.ilike(pattern, escape="\\"),
+                Elevator.address.ilike(pattern, escape="\\"),
+            )
+        )
+    return query
+
+
 def count_by_status(db: Session, query: Select[InspectionRequest]) -> dict[RequestStatus, int]:
     """How many of the query's requests are in each status, with every status present."""
     requests = query.order_by(None).subquery()
@@ -95,3 +159,17 @@ def get_request(db: Session, request_id: int) -> InspectionRequest | None:
         .options(joinedload(InspectionRequest.elevator), joinedload(InspectionRequest.inspection))
         .where(InspectionRequest.id == request_id)
     ).first()
+
+
+def get_failed_for_update(db: Session, inspection_id: int) -> Inspection | None:
+    """The failed inspection, locked until the transaction ends, so two people confirming the
+    correction at the same time cannot both see it awaiting correction."""
+    inspection = db.get(Inspection, inspection_id, with_for_update=True, populate_existing=True)
+    if inspection is None or inspection.result != InspectionResult.FAILED:
+        return None
+    return inspection
+
+
+def get_failed(db: Session, inspection_id: int) -> Inspection | None:
+    """The failed inspection as the list shows it, with its re-inspection status."""
+    return db.scalars(failed_query().where(Inspection.id == inspection_id)).first()

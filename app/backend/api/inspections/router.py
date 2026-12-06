@@ -13,13 +13,15 @@ from api.auth import require_role
 from api.config import settings
 from api.database import get_db
 from api.inspections import reports, service
-from api.inspections.models import InspectionRequest, RequestStatus
+from api.inspections.models import FailedInspectionStatus, InspectionRequest, RequestStatus
 from api.inspections.schemas import (
     LOCAL_TIME,
     AssignedRequestOut,
+    FailedInspectionOut,
     InspectionSettingsOut,
     RequestCountsOut,
     RequestStatusOut,
+    ResolveIn,
     ResultIn,
     ScheduleRequest,
 )
@@ -45,6 +47,13 @@ ReportReader = Annotated[
         )
     ),
 ]
+# Who follows the failed inspections: the maintenance company (its elevators) and the manager.
+FailedViewer = Annotated[
+    User,
+    Depends(require_role(UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
+]
+MaintenanceUser = Annotated[User, Depends(require_role(UserRole.MAINTENANCE))]
+FailedStatuses = Annotated[list[FailedInspectionStatus] | None, Query(alias="failed_status")]
 Statuses = Annotated[list[RequestStatus] | None, Query(alias="status")]
 Paging = Annotated[PageParams, Depends(page_params)]
 Sorting = Annotated[
@@ -77,6 +86,13 @@ def http_errors() -> Generator[None]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "The inspection cannot be performed in the future",
+        ) from None
+    except service.FailedNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Failed inspection not found") from None
+    except service.FailedNotPending:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Only a failed inspection awaiting correction can be resolved",
         ) from None
     except service.ReportMissing:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Inspection report not found") from None
@@ -159,6 +175,38 @@ def schedule_request(
     now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
     with http_errors():
         return service.schedule_request(db, user, request_id, body.scheduled_at, now)
+
+
+@router.get("/failed", response_model=Page[FailedInspectionOut])
+def list_failed(
+    db: Db,
+    user: FailedViewer,
+    paging: Paging,
+    failed_status: FailedStatuses = None,
+    q: Text = None,
+) -> Page[FailedInspectionOut]:
+    """Failed inspections and whether they were corrected (Manage Failed Inspection): the
+    maintenance company's elevators, or all of them for the municipal manager, one page at a
+    time. The ones awaiting correction come first, by deadline."""
+    items, total = service.list_failed(db, user, failed_status, q, paging)
+    return Page[FailedInspectionOut](
+        items=[FailedInspectionOut.of(i) for i in items],
+        total=total,
+        page=paging.page,
+        size=paging.size,
+    )
+
+
+@router.post("/failed/{inspection_id}/resolve", response_model=FailedInspectionOut)
+def resolve_failed(
+    db: Db, user: MaintenanceUser, inspection_id: int, body: ResolveIn
+) -> FailedInspectionOut:
+    """Confirm that the nonconformities of a failed inspection were corrected (Manage Failed
+    Inspection). The maintenance company says what it corrected; the server records when."""
+    now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
+    with http_errors():
+        inspection = service.resolve_failed(db, user, inspection_id, body.correction_notes, now)
+    return FailedInspectionOut.of(inspection)
 
 
 @router.get("/settings", response_model=InspectionSettingsOut)
