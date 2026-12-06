@@ -43,8 +43,8 @@ def model_enums() -> dict[str, list[str]]:
 
 
 def test_schema_is_parsed():
-    assert len(DBML_TABLES) == 11
-    assert len(DBML_ENUMS) == 11
+    assert len(DBML_TABLES) == 12
+    assert len(DBML_ENUMS) == 12
 
 
 def test_same_tables():
@@ -107,3 +107,41 @@ def test_elevator_keeps_dge_number(db):
 
     assert db.get(Elevator, with_dge.id).dge_number == "DGE-10079"
     assert db.get(Elevator, without_dge.id).dge_number is None
+
+
+def test_one_reminder_per_elevator_deadline_and_threshold(db):
+    """The partial unique index: a repeated reminder is refused, other notices are not."""
+    from datetime import date
+
+    from sqlalchemy.exc import IntegrityError
+
+    from api.notices.models import Notice, NoticeType
+    from tests.test_inspection_reminders import add_elevator
+
+    elevator = add_elevator(db, "01.05.0001")
+
+    def reminder(**fields):
+        return Notice(
+            type=NoticeType.INSPECTION_DUE,
+            elevator_id=elevator.id,
+            subject="s",
+            body="b",
+            recipients="r",
+            **fields,
+        )
+
+    db.add_all(
+        [
+            reminder(due_date=date(2027, 3, 12), days_before=60),
+            reminder(due_date=date(2027, 3, 12), days_before=30),
+            reminder(due_date=date(2027, 6, 12), days_before=60),
+            # Without a deadline (other types of notice) there is no limit.
+            Notice(type=NoticeType.INSPECTION_REQUIRED, subject="s", body="b", recipients="r"),
+            Notice(type=NoticeType.INSPECTION_REQUIRED, subject="s", body="b", recipients="r"),
+        ]
+    )
+    db.flush()
+
+    db.add(reminder(due_date=date(2027, 3, 12), days_before=60))
+    with pytest.raises(IntegrityError):
+        db.flush()

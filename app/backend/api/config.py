@@ -18,6 +18,19 @@ class Settings(BaseSettings):
     mydoc_poll_seconds: float = 30
     mydoc_timeout_seconds: float = 10
 
+    # Email (api/reminders). The defaults reach the Mailpit of compose.yml from this computer;
+    # inside Compose, SMTP_HOST is mailpit.
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = False
+    mail_from: str = "naoresponder@localhost"
+
+    # Background jobs (api/reminders/scheduler.py).
+    scheduler_enabled: bool = True
+    inspection_reminder_cron: str = "0 9 * * *"
+
     # Inspection reports (PDF). A Docker volume in compose.yml, so they survive restarts.
     reports_dir: Path = Path("/data/reports")
 

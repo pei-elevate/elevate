@@ -24,6 +24,8 @@ from alembic import command
 os.environ.setdefault("POSTGRES_USER", "test")
 os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("POSTGRES_DB", "test")
+# The tests call the jobs themselves; the backend must not start its own scheduler.
+os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
 ROOT = Path(__file__).parents[3]
 ALEMBIC_INI = ROOT / "app" / "backend" / "alembic.ini"
