@@ -35,6 +35,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-naoresponder@elevate.localhost}
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
       INSPECTION_REMINDER_CRON: ${INSPECTION_REMINDER_CRON:-0 9 * * *}
+      # Days the owner has to request the re-inspection after a failed inspection (Aveiro: 30).
+      REINSPECTION_REQUEST_DAYS: ${REINSPECTION_REQUEST_DAYS:-30}
     volumes:
       - ./app/backend:/app
       - /app/.venv

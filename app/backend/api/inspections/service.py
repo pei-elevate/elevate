@@ -1,12 +1,13 @@
 """Inspection requests as each profile sees them, scheduling them and submitting their result."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import User, UserRole
+from api.config import settings
 from api.elevators import views as elevator_views
 from api.inspections import reports, repository
 from api.inspections.models import (
@@ -191,6 +192,12 @@ def schedule_request(
     return request
 
 
+def correction_deadline(performed: date) -> date:
+    """The date the maintenance company has to correct a failed inspection by: the owner has
+    reinspection_request_days from the inspection to request the re-inspection."""
+    return performed + timedelta(days=settings.reinspection_request_days)
+
+
 def submit_result(
     db: Session,
     user: User,
@@ -221,7 +228,9 @@ def submit_result(
                 performed_date=data.performed_date,
                 result=data.result,
                 valid_until=data.valid_until,
-                correction_deadline=data.correction_deadline,
+                correction_deadline=correction_deadline(data.performed_date)
+                if data.result == InspectionResult.FAILED
+                else None,
                 nonconformities=data.nonconformities,
                 failed_status=FailedInspectionStatus.ACTION_REQUIRED
                 if data.result == InspectionResult.FAILED

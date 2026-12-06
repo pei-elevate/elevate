@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -33,6 +34,10 @@ class Settings(BaseSettings):
 
     # Inspection reports (PDF). A Docker volume in compose.yml, so they survive restarts.
     reports_dir: Path = Path("/data/reports")
+
+    # Days the owner has, after a failed inspection, to request the re-inspection: 30 in Aveiro,
+    # set per municipality. The maintenance company has to correct the elevator by then.
+    reinspection_request_days: int = Field(default=30, ge=1)
 
     @property
     def database_url(self) -> URL:
