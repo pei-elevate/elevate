@@ -21,6 +21,7 @@ from api.inspections.schemas import (
     InspectionSettingsOut,
     RequestCountsOut,
     RequestStatusOut,
+    ResolveIn,
     ResultIn,
     ScheduleRequest,
 )
@@ -51,6 +52,7 @@ FailedViewer = Annotated[
     User,
     Depends(require_role(UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
 ]
+MaintenanceUser = Annotated[User, Depends(require_role(UserRole.MAINTENANCE))]
 FailedStatuses = Annotated[list[FailedInspectionStatus] | None, Query(alias="failed_status")]
 Statuses = Annotated[list[RequestStatus] | None, Query(alias="status")]
 Paging = Annotated[PageParams, Depends(page_params)]
@@ -84,6 +86,13 @@ def http_errors() -> Generator[None]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "The inspection cannot be performed in the future",
+        ) from None
+    except service.FailedNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Failed inspection not found") from None
+    except service.FailedNotPending:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Only a failed inspection awaiting correction can be resolved",
         ) from None
     except service.ReportMissing:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Inspection report not found") from None
@@ -186,6 +195,18 @@ def list_failed(
         page=paging.page,
         size=paging.size,
     )
+
+
+@router.post("/failed/{inspection_id}/resolve", response_model=FailedInspectionOut)
+def resolve_failed(
+    db: Db, user: MaintenanceUser, inspection_id: int, body: ResolveIn
+) -> FailedInspectionOut:
+    """Confirm that the nonconformities of a failed inspection were corrected (Manage Failed
+    Inspection). The maintenance company says what it corrected; the server records when."""
+    now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
+    with http_errors():
+        inspection = service.resolve_failed(db, user, inspection_id, body.correction_notes, now)
+    return FailedInspectionOut.of(inspection)
 
 
 @router.get("/settings", response_model=InspectionSettingsOut)

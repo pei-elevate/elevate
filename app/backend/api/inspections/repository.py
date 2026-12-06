@@ -159,3 +159,17 @@ def get_request(db: Session, request_id: int) -> InspectionRequest | None:
         .options(joinedload(InspectionRequest.elevator), joinedload(InspectionRequest.inspection))
         .where(InspectionRequest.id == request_id)
     ).first()
+
+
+def get_failed_for_update(db: Session, inspection_id: int) -> Inspection | None:
+    """The failed inspection, locked until the transaction ends, so two people confirming the
+    correction at the same time cannot both see it awaiting correction."""
+    inspection = db.get(Inspection, inspection_id, with_for_update=True, populate_existing=True)
+    if inspection is None or inspection.result != InspectionResult.FAILED:
+        return None
+    return inspection
+
+
+def get_failed(db: Session, inspection_id: int) -> Inspection | None:
+    """The failed inspection as the list shows it, with its re-inspection status."""
+    return db.scalars(failed_query().where(Inspection.id == inspection_id)).first()

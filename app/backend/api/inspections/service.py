@@ -43,6 +43,14 @@ class PerformedInFuture(Exception):
     """The inspection cannot have been performed after today."""
 
 
+class FailedNotFound(Exception):
+    """No such failed inspection, or it is of an elevator another company maintains."""
+
+
+class FailedNotPending(Exception):
+    """The failed inspection is no longer awaiting correction."""
+
+
 class ReportMissing(Exception):
     """The inspection names a report whose file is not in the reports folder."""
 
@@ -155,6 +163,37 @@ def _failed_query(
     else:
         return None
     return repository.failed_query(**scope, statuses=statuses, text=_clean(text))
+
+
+def resolve_failed(
+    db: Session, user: User, inspection_id: int, notes: str, now: datetime
+) -> Inspection:
+    """Record that the maintenance company corrected a failed inspection (Manage Failed
+    Inspection): what it corrected and when. The inspection becomes resolved.
+
+    Only the company that maintains the elevator can do it; another company's inspection, or
+    one that did not fail, is reported as not found. One already resolved is refused. now is
+    Aveiro's local time, without a time zone.
+    """
+    inspection = repository.get_failed_for_update(db, inspection_id)
+    if (
+        inspection is None
+        or user.maintenance_company_id is None
+        or inspection.request.elevator.maintenance_company_id != user.maintenance_company_id
+    ):
+        raise FailedNotFound
+    if inspection.failed_status != FailedInspectionStatus.ACTION_REQUIRED:
+        raise FailedNotPending
+
+    inspection.failed_status = FailedInspectionStatus.RESOLVED
+    inspection.correction_notes = notes
+    inspection.resolved_at = now
+    db.commit()
+    # Read again as the list shows it, with its re-inspection status.
+    resolved = repository.get_failed(db, inspection_id)
+    if resolved is None:
+        raise FailedNotFound
+    return resolved
 
 
 def count_assigned_requests(db: Session, user: User) -> dict[RequestStatus, int]:

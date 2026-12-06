@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Self
+from typing import Annotated, Self
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, model_validator
 
 from api.elevators.models import EquipmentType
 from api.inspections.models import (
@@ -188,3 +188,12 @@ class FailedInspectionOut(BaseModel):
             resolved_at=inspection.resolved_at,
             reinspection_status=inspection.reinspection_status,
         )
+
+
+class ResolveIn(BaseModel):
+    """What the maintenance company corrected (Manage Failed Inspection). When it confirmed it
+    is set by the server, not sent."""
+
+    correction_notes: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]

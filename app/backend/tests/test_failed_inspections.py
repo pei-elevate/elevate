@@ -262,3 +262,151 @@ def test_an_unknown_failed_status_is_refused(client: TestClient, failures: Failu
     response = client.get(URL, params={"failed_status": "maybe"}, headers=MAINTENANCE_A)
 
     assert response.status_code == 422
+
+
+# Confirming the correction (ELEV-62): only the maintenance company of the elevator, once.
+
+
+def resolve(client: TestClient, inspection: Inspection, notes: str, headers: dict = MAINTENANCE_A):
+    return client.post(
+        f"{URL}/{inspection.id}/resolve", json={"correction_notes": notes}, headers=headers
+    )
+
+
+def lisbon_now() -> datetime:
+    from api.inspections.schemas import LOCAL_TIME
+
+    return datetime.now(LOCAL_TIME).replace(tzinfo=None)
+
+
+def test_maintenance_confirms_the_correction(client: TestClient, db: Session, failures: Failures):
+    before = lisbon_now()
+    response = resolve(client, failures.a_pending, "  Iluminação reparada.\nAlarme testado.  ")
+    after = lisbon_now()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == failures.a_pending.id
+    assert body["failed_status"] == "resolved"
+    assert body["correction_notes"] == "Iluminação reparada.\nAlarme testado."
+    assert body["process_number"] == "2026/0385"
+    db.refresh(failures.a_pending)
+    assert failures.a_pending.failed_status == FailedInspectionStatus.RESOLVED
+    assert failures.a_pending.correction_notes == "Iluminação reparada.\nAlarme testado."
+    # The server's clock, Aveiro's time without a time zone; never sent by the client.
+    assert before <= failures.a_pending.resolved_at <= after
+
+
+def test_the_date_sent_by_the_client_is_ignored(
+    client: TestClient, db: Session, failures: Failures
+):
+    response = client.post(
+        f"{URL}/{failures.a_pending.id}/resolve",
+        json={"correction_notes": "Reparado.", "resolved_at": "2020-01-01T00:00:00"},
+        headers=MAINTENANCE_A,
+    )
+
+    assert response.status_code == 200
+    db.refresh(failures.a_pending)
+    assert failures.a_pending.resolved_at.year == lisbon_now().year
+
+
+def test_the_service_records_the_time_it_is_given(db: Session, failures: Failures):
+    from sqlalchemy import select
+
+    from api.inspections import service
+
+    maintenance = db.scalar(select(User).where(User.external_id == "maintenance-a"))
+    now = datetime(2026, 12, 7, 10, 32)
+
+    inspection = service.resolve_failed(db, maintenance, failures.a_pending.id, "Reparado.", now)
+
+    assert inspection.resolved_at == now
+    assert inspection.failed_status == FailedInspectionStatus.RESOLVED
+
+
+def test_another_companys_failed_inspection_is_not_found(
+    client: TestClient, db: Session, failures: Failures
+):
+    response = resolve(client, failures.b_pending, "Reparado.")
+
+    assert response.status_code == 404
+    db.refresh(failures.b_pending)
+    assert failures.b_pending.failed_status == FailedInspectionStatus.ACTION_REQUIRED
+    assert failures.b_pending.correction_notes is None
+
+
+@pytest.mark.parametrize("which", ["a_approved", "missing"])
+def test_only_a_failed_inspection_can_be_resolved(
+    client: TestClient, failures: Failures, which: str
+):
+    url = f"{URL}/999999/resolve" if which == "missing" else None
+    if url is None:
+        response = resolve(client, getattr(failures, which), "Reparado.")
+    else:
+        response = client.post(url, json={"correction_notes": "Reparado."}, headers=MAINTENANCE_A)
+
+    assert response.status_code == 404
+
+
+def test_an_already_resolved_one_is_refused(client: TestClient, db: Session, failures: Failures):
+    response = resolve(client, failures.a_resolved, "Outra vez.")
+
+    assert response.status_code == 409
+    db.refresh(failures.a_resolved)
+    assert failures.a_resolved.correction_notes == "Encravamento substituído."
+    assert failures.a_resolved.resolved_at == datetime(2026, 10, 10, 9, 30)
+
+
+def test_confirming_twice_keeps_the_first(client: TestClient, db: Session, failures: Failures):
+    assert resolve(client, failures.a_pending, "Primeira.").status_code == 200
+    assert resolve(client, failures.a_pending, "Segunda.").status_code == 409
+
+    db.refresh(failures.a_pending)
+    assert failures.a_pending.correction_notes == "Primeira."
+
+
+@pytest.mark.parametrize(
+    "notes", ["", "   ", "x" * 2001], ids=["empty", "only spaces", "over 2000 characters"]
+)
+def test_what_was_corrected_is_required_and_bounded(
+    client: TestClient, db: Session, failures: Failures, notes: str
+):
+    response = resolve(client, failures.a_pending, notes)
+
+    assert response.status_code == 422
+    db.refresh(failures.a_pending)
+    assert failures.a_pending.failed_status == FailedInspectionStatus.ACTION_REQUIRED
+    assert failures.a_pending.correction_notes is None
+
+
+def test_2000_characters_are_accepted(client: TestClient, failures: Failures):
+    assert resolve(client, failures.a_pending, "x" * 2000).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [MANAGER, OWNER, INSPECTION, URBAN_PLANNING],
+    ids=["manager", "owner", "inspection", "urban planning"],
+)
+def test_only_the_maintenance_company_confirms(
+    client: TestClient, db: Session, failures: Failures, headers: dict
+):
+    response = resolve(client, failures.a_pending, "Reparado.", headers=headers)
+
+    assert response.status_code == 403
+    db.refresh(failures.a_pending)
+    assert failures.a_pending.failed_status == FailedInspectionStatus.ACTION_REQUIRED
+
+
+def test_a_maintenance_user_without_company_finds_nothing(client: TestClient, failures: Failures):
+    assert resolve(client, failures.a_pending, "Reparado.", MAINTENANCE_NONE).status_code == 404
+
+
+def test_the_list_shows_the_correction(client: TestClient, failures: Failures):
+    resolve(client, failures.a_pending, "Reparado.")
+
+    response = client.get(URL, params={"failed_status": "resolved"}, headers=MAINTENANCE_A)
+
+    rows = {row["id"]: row for row in response.json()["items"]}
+    assert rows[failures.a_pending.id]["correction_notes"] == "Reparado."
