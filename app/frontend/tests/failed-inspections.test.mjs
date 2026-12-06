@@ -80,11 +80,24 @@ const resolved = failed({
 
 const rows = [failed(), resolved];
 
-/** A lista das reprovadas responde com `answer()` (lista, ou código de erro). */
-function stubApi(answer = () => rows) {
-  const fetch = vi.fn(async (url) => {
+const resolvedBy = (body) => ({
+  failed_status: 'resolved',
+  correction_notes: body.correction_notes,
+  resolved_at: '2026-12-07T10:32:00',
+});
+
+/**
+ * A lista das reprovadas responde com `answer()` (lista, ou código de erro); confirmar a
+ * correção, com `resolve(body)` (a reprovada corrigida, ou código de erro).
+ */
+function stubApi(answer = () => rows, resolve = (body) => ({ ...failed(), ...resolvedBy(body) })) {
+  const fetch = vi.fn(async (url, init = {}) => {
     const { pathname, searchParams } = new URL(String(url), 'http://x');
     const json = (status, body) => new Response(JSON.stringify(body), { status });
+    if (init.method === 'POST' && /\/resolve$/.test(pathname)) {
+      const value = resolve(JSON.parse(init.body));
+      return typeof value === 'number' ? json(value, {}) : json(200, value);
+    }
     if (pathname === '/api/inspections/failed') {
       const value = answer(searchParams);
       if (typeof value === 'number') return json(value, {});
@@ -272,4 +285,142 @@ test('o contador do menu são as reprovadas por corrigir, contadas no servidor',
     a.textContent.includes('Inspeções reprovadas'),
   );
   assert.match(link.textContent, /Inspeções reprovadas1/);
+});
+
+// A janela «Assinalar como corrigido» (ELEV-62).
+
+const posts = (fetch) => fetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+const dialog = () => document.querySelector('dialog');
+const notes = () => document.querySelector('dialog textarea');
+
+/** Muda o texto como o utilizador, para o React ver a alteração. */
+async function typeNotes(value) {
+  const element = notes();
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+  await act(async () => {
+    setter.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function openCorrection() {
+  const button = [...document.querySelectorAll('main button')].find((b) =>
+    b.textContent.trim().endsWith('Corrigido'),
+  );
+  assert.ok(button, 'há um botão Corrigido');
+  await act(async () => button.click());
+  await settle();
+  assert.ok(dialog()?.open, 'a janela abriu');
+}
+
+async function confirmCorrection() {
+  await click('Confirmar correção');
+}
+
+test('a janela mostra as não conformidades e traz o texto já preenchido', async () => {
+  stubApi();
+  await mount('manutencao');
+
+  await openCorrection();
+
+  const text = dialog().textContent;
+  assert.match(text, /Assinalar como corrigido/);
+  assert.match(
+    text,
+    /Confirma que todas as não conformidades de 01\.05\.0285 foram corrigidas\? O resultado original da inspeção mantém-se no histórico\./,
+  );
+  assert.match(text, /Não conformidades da inspeção de 27\/11\/2026:/);
+  const items = [...dialog().querySelectorAll('li')].map((li) => li.textContent);
+  assert.deepEqual(items, ['Iluminação da cabina insuficiente.', 'Botão de alarme sem resposta.']);
+  assert.match(text, /O que foi corrigido/);
+  assert.equal(notes().value, 'Iluminação da cabina insuficiente.\nBotão de alarme sem resposta.');
+  assert.match(
+    text,
+    /A correção fica registada no elevador e visível para o proprietário e para a Câmara Municipal de Aveiro\./,
+  );
+});
+
+test('confirmar envia o que foi corrigido, em nome da manutenção, e a linha passa a Corrigida', async () => {
+  let answer = rows;
+  const fetch = stubApi(() => answer);
+  await mount('manutencao');
+
+  await openCorrection();
+  await typeNotes('Iluminação reparada.\nAlarme testado.');
+  answer = [{ ...failed(), ...resolvedBy({ correction_notes: 'x' }) }, resolved];
+  await confirmCorrection();
+
+  const [[url, init]] = posts(fetch);
+  assert.equal(url, '/api/inspections/failed/2/resolve');
+  assert.equal(init.headers['X-User-Id'], 'seed-maintenance');
+  assert.deepEqual(JSON.parse(init.body), {
+    correction_notes: 'Iluminação reparada.\nAlarme testado.',
+  });
+  assert.ok(!dialog().open, 'a janela fechou');
+  assert.match(document.body.textContent, /Correção registada\./);
+  const row = tableRows()[0].textContent;
+  assert.match(row, /Corrigida/);
+  assert.match(row, /Correção comunicada/);
+  // O contador do menu volta a ser pedido.
+  const counts = failedCalls(fetch).filter(([u]) => u.searchParams.get('size') === '1');
+  assert.ok(counts.length >= 2);
+});
+
+test('sem texto, a correção não chega à API e o campo avisa', async () => {
+  const fetch = stubApi();
+  await mount('manutencao');
+
+  await openCorrection();
+  await typeNotes('   ');
+  await confirmCorrection();
+
+  assert.equal(posts(fetch).length, 0);
+  assert.ok(dialog().open);
+  assert.match(dialog().textContent, /Indique o que foi corrigido\./);
+  assert.equal(notes().getAttribute('aria-invalid'), 'true');
+});
+
+test('se já tiver sido corrigida, a janela fica aberta com a mensagem', async () => {
+  stubApi(undefined, () => 409);
+  await mount('manutencao');
+
+  await openCorrection();
+  await confirmCorrection();
+
+  assert.ok(dialog().open);
+  assert.match(
+    dialog().querySelector('[role="alert"]').textContent,
+    /Esta reprovação já foi dada como corrigida\. Atualize a lista\./,
+  );
+});
+
+test('se a API falhar, a janela avisa e deixa tentar de novo', async () => {
+  let status = 500;
+  const fetch = stubApi(undefined, (body) =>
+    status === 500 ? 500 : { ...failed(), ...resolvedBy(body) },
+  );
+  await mount('manutencao');
+
+  await openCorrection();
+  await confirmCorrection();
+  assert.match(
+    dialog().querySelector('[role="alert"]').textContent,
+    /Não foi possível guardar a correção\. Tente novamente\./,
+  );
+
+  status = 200;
+  await confirmCorrection();
+  assert.equal(posts(fetch).length, 2);
+  assert.ok(!dialog().open);
+});
+
+test('cancelar fecha a janela sem enviar nada', async () => {
+  const fetch = stubApi();
+  await mount('manutencao');
+
+  await openCorrection();
+  await click('Cancelar');
+
+  assert.ok(!dialog().open);
+  assert.equal(posts(fetch).length, 0);
 });

@@ -1,6 +1,7 @@
 import { detailPage } from '@/features/elevators/links';
 import { failedStatusFilters, listFailedInspections } from '@/features/inspections/failed';
 import type { FailedInspection } from '@/features/inspections/failed';
+import { ResolveCorrection } from '@/features/inspections/ResolveCorrection';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
 import type { ListParams } from '@/shared/api/page';
 import { formatDate, localToday } from '@/shared/lib/dates';
@@ -38,6 +39,23 @@ export function FailedInspectionsPage() {
     listOptions,
   );
   const status = labelOf(list.params.failed_status);
+
+  // «Assinalar como corrigido»: ao confirmar, a lista e o contador do menu voltam a ser pedidos.
+  function correct(f: FailedInspection) {
+    s.setModal({
+      title: 'Assinalar como corrigido',
+      bare: true,
+      body: (
+        <ResolveCorrection
+          failed={f}
+          onResolved={() => {
+            list.reload();
+            s.reloadFailedPending();
+          }}
+        />
+      ),
+    });
+  }
   const query = typeof list.params.q === 'string' ? list.params.q : '';
 
   return (
@@ -117,8 +135,7 @@ export function FailedInspectionsPage() {
                 {!manager && (
                   <td>
                     {!f.resolved ? (
-                      // A janela «Assinalar como corrigido» chega na tarefa seguinte.
-                      <Button className="primary nowrap" disabled>
+                      <Button className="primary nowrap" onClick={() => correct(f)}>
                         <span aria-hidden="true">✓</span> Corrigido
                       </Button>
                     ) : (

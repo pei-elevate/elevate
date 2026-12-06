@@ -1,6 +1,6 @@
 import { requestStatusLabels } from '@/features/inspections/api';
 import type { ApiAssignedRequest } from '@/features/inspections/api';
-import { api } from '@/shared/api/client';
+import { ApiError, api } from '@/shared/api/client';
 import { withQuery } from '@/shared/api/page';
 import type { ListParams, Page } from '@/shared/api/page';
 import type { Role } from '@/shared/auth/roles';
@@ -92,4 +92,27 @@ export async function listFailedInspections(
 export async function countPendingFailed(role: Role): Promise<number> {
   const path = withQuery('/inspections/failed', { failed_status: 'action_required', size: '1' });
   return (await api<Page<ApiFailedInspection>>(path, role)).total;
+}
+
+/** Confirma que as não conformidades de uma reprovada (`key`) foram corrigidas. */
+export async function resolveFailedInspection(
+  role: Role,
+  key: number,
+  notes: string,
+): Promise<FailedInspection> {
+  const resolved = await api<ApiFailedInspection>(`/inspections/failed/${key}/resolve`, role, {
+    method: 'POST',
+    body: { correction_notes: notes },
+  });
+  return toFailedInspection(resolved);
+}
+
+/** Mensagem a mostrar quando confirmar a correção falha. */
+export function resolveError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409)
+    return 'Esta reprovação já foi dada como corrigida. Atualize a lista.';
+  if (error instanceof ApiError && error.status === 422)
+    return 'Indique o que foi corrigido (até 2000 caracteres).';
+
+  return 'Não foi possível guardar a correção. Tente novamente.';
 }
