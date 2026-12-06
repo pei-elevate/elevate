@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from api.elevators.certificate import reminder_threshold
+from api.inspections import followup
 from api.notices.models import EmailStatus, Notice, NoticeEmail
 from api.reminders import message, repository
 from api.reminders.mail import EmailSender, Mail
@@ -99,13 +100,17 @@ def send_pending_emails(db: Session, sender: EmailSender, now: datetime) -> None
 
 
 def run_daily(db: Session, sender: EmailSender, today: date, now: datetime) -> None:
-    """The daily job: creates the reminders the deadlines call for on `today` and sends their
-    emails. `now` is when it runs; it differs from `today` only when run by hand for another day.
+    """The daily job: creates the reminders the deadlines call for on `today`, and the follow-ups
+    of the failed inspections whose deadline has just ended, and sends their emails. `now` is
+    when it runs; it differs from `today` only when run by hand for another day.
 
     The notices are committed before the first email is sent, so a failure while sending
     never loses a reminder: its email stays pending and the hourly job takes over.
     """
     created = create_reminders(db, today, now)
+    # The deadline follow-up of the failed inspections (ELEV-76), sent with the reminders.
+    followups = followup.create_followups(db, today, now)
     db.commit()
     log.info("%s inspection reminders created", len(created))
+    log.info("%s failed inspection follow-ups created", len(followups))
     send_pending_emails(db, sender, now)
