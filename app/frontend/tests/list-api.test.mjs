@@ -1,7 +1,12 @@
 // Funções da API paginada (ELEV-64): o URL de cada pedido e a conversão da resposta.
 import assert from 'node:assert/strict';
 import { afterEach, test, vi } from 'vitest';
-import { getElevatorCounts, getElevatorFilters, listElevators } from '@/features/elevators/api';
+import {
+  getElevatorCounts,
+  getElevatorFilters,
+  getIndicators,
+  listElevators,
+} from '@/features/elevators/api';
 import {
   getAssignedCounts,
   getAssignedRequest,
@@ -103,6 +108,16 @@ test('contagens dos elevadores com os rótulos em português', async () => {
   assert.equal(counts.total, 6);
   assert.equal(counts.byStatus['A vencer'], 2);
   assert.equal(counts.byStatus.Reprovada, 3);
+});
+
+test('indicadores do gestor (ELEV-67)', async () => {
+  const fetch = stubFetch({ pending_validations: 4, urgent_notices: 2, overdue_inspections: 7 });
+
+  const indicators = await getIndicators('gestor');
+
+  assert.equal(url(fetch), '/api/elevators/indicators');
+  assert.equal(fetch.mock.calls[0][1].headers['X-User-Id'], 'seed-municipal-manager');
+  assert.deepEqual(indicators, { pendingValidations: 4, urgentNotices: 2, overdueInspections: 7 });
 });
 
 test('listRequests envia só os parâmetros dados (sem open fixo)', async () => {
