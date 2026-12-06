@@ -1,44 +1,97 @@
+import { Fragment } from 'react';
+import type { ReactNode } from 'react';
 import type { Elevator } from '@/features/elevators/types';
 import { formatDate } from '@/shared/lib/dates';
+import { keyed } from '@/shared/lib/keyed';
 import { Summary } from '@/shared/ui/Summary';
 
-// Ofício da Câmara, mostrado na janela de um aviso.
+/**
+ * Ofício da Câmara, mostrado na janela de um aviso (o assunto é o título da janela).
+ * details: mostrar o quadro do elevador. Os avisos da API já o identificam no texto; os
+ * simulados do protótipo têm um texto genérico e precisam dele.
+ */
 export function OfficialLetter({
   date,
-  subject,
   body,
   elevator,
+  details = false,
 }: {
   date: string;
-  subject: string;
   body: string;
   elevator: Elevator;
+  details?: boolean;
 }) {
   return (
     <>
       <div className="letter-header">
         <strong>CÂMARA MUNICIPAL DE AVEIRO</strong>
-        <h2>Ofício</h2>
-        <p>Ref. OF-2026-0412 · {formatDate(date)}</p>
+        <p>{`Ofício · ${formatDate(date)}`}</p>
       </div>
       <p>
         <strong>Para:</strong> {elevator.owner}
-        <br />
-        <strong>Conhecimento:</strong> {elevator.company} — empresa de manutenção
       </p>
-      <h3>
-        {subject} — {elevator.id}
-      </h3>
-      <p>{body}</p>
-      <Summary
-        items={[
-          ['Referência interna', elevator.id],
-          ['N.º DGE', elevator.dge],
-          ['Morada', elevator.address],
-          ['Empresa de manutenção', elevator.company],
-          ['Certificado válido até', formatDate(elevator.validUntil)],
-        ]}
-      />
+      <div className="letter-body">
+        {keyed(paragraphs(body).map((lines) => lines.join('\n'))).map((paragraph) => (
+          <p key={paragraph.key}>
+            {keyed(paragraph.text.split('\n')).map((line, i) => (
+              <Fragment key={line.key}>
+                {i > 0 && <br />}
+                {emphasize(line.text)}
+              </Fragment>
+            ))}
+          </p>
+        ))}
+      </div>
+      {details && (
+        <Summary
+          items={[
+            ['Referência interna', elevator.id],
+            ['N.º DGE', elevator.dge],
+            ['Morada', elevator.address],
+            ['Empresa de manutenção', elevator.company],
+            ['Certificado válido até', formatDate(elevator.validUntil)],
+          ]}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * O texto do aviso em parágrafos (separados por uma linha em branco), cada um com as suas
+ * linhas: é assim que o backend escreve os avisos e os emails (ex.: «Elevador:» e «Morada:»).
+ */
+function paragraphs(text: string) {
+  return text
+    .split(/\n\s*\n/)
+    .map((block) => block.split('\n').filter((line) => line.trim()))
+    .filter((lines) => lines.length);
+}
+
+// Um rótulo no início da linha («Elevador:», «Correções indicadas…:»): curto e sem números,
+// para não apanhar frases que têm dois pontos depois de uma data.
+const LABEL = /^([^:\d]{1,60}):(.*)$/;
+const DATE = /(\d{2}\/\d{2}\/\d{4})/;
+
+/** A linha com as palavras-chave a negrito: o rótulo no início e as datas. */
+function emphasize(line: string): ReactNode {
+  const label = LABEL.exec(line);
+  if (!label) return dates(line);
+
+  return (
+    <>
+      <strong>{`${label[1]}:`}</strong>
+      {dates(label[2])}
+    </>
+  );
+}
+
+function dates(text: string): ReactNode {
+  return keyed(text.split(DATE)).map((part) =>
+    DATE.test(part.text) ? (
+      <strong key={part.key}>{part.text}</strong>
+    ) : (
+      <Fragment key={part.key}>{part.text}</Fragment>
+    ),
   );
 }

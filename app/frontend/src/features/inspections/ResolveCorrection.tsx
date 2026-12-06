@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { resolveError, resolveFailedInspection } from '@/features/inspections/failed';
 import type { FailedInspection } from '@/features/inspections/failed';
 import { formatDate } from '@/shared/lib/dates';
+import { keyed } from '@/shared/lib/keyed';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import { usePrototype } from '@/app/state';
@@ -105,16 +106,4 @@ export function ResolveCorrection({
       </div>
     </form>
   );
-}
-
-/**
- * Cada linha com uma key única, mesmo que o texto se repita: a segunda «Porta…» fica «Porta…#2».
- */
-function keyed(lines: string[]) {
-  const seen: Record<string, number> = {};
-
-  return lines.map((text) => {
-    seen[text] = (seen[text] ?? 0) + 1;
-    return { text, key: `${text}#${seen[text]}` };
-  });
 }
