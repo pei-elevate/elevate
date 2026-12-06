@@ -12,21 +12,22 @@ function expiringNoticeBody(validUntil: string) {
 
 // Janela com o ofício de um aviso, aberta no painel e no histórico do elevador.
 export function noticeModal(elevator: Elevator, n: ElevatorNotice) {
+  // Os avisos da API trazem o assunto e o texto enviados; os simulados usam os do modelo.
+  const fromApi = n.body !== undefined;
+  const subject = fromApi || n.type === 'Manual' ? n.subject : 'Prazo da inspeção periódica';
+
   return {
-    title: `Aviso ${n.id}`,
+    title: subject,
     body: (
       <div className="official-notice">
         <OfficialLetter
           date={n.date}
-          subject={
-            n.body !== undefined || n.type === 'Manual' ? n.subject : 'Prazo da inspeção periódica'
-          }
           body={
-            // Os avisos da API trazem o texto enviado; os simulados usam o do modelo.
             n.body ??
             (n.type === 'Manual' ? manualNoticeBody : expiringNoticeBody(elevator.validUntil))
           }
           elevator={elevator}
+          details={!fromApi}
         />
       </div>
     ),

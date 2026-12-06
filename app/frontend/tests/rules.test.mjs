@@ -207,7 +207,8 @@ test('regras do protótipo', () => {
       date: '2026-10-19',
       type: 'Manual',
       subject: 'Necessidade de inspeção',
-      recipients: `${lift.owner} e ${lift.company}`,
+      // Só o proprietário: é ele quem pede a inspeção (decidido com a equipa a 07/12).
+      recipients: lift.owner,
     },
   );
   assert.notEqual(

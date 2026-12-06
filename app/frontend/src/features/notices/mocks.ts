@@ -7,6 +7,6 @@ export const elevatorNotices: ElevatorNotice[] = [
     date: '2026-10-12',
     type: 'Automático',
     subject: 'Certificado a vencer',
-    recipients: 'Condomínio Edifício Ria e Elevar, Lda.',
+    recipients: 'Condomínio Edifício Ria',
   },
 ];

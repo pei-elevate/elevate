@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from api.accounts.models import User, UserRole
 from api.config import settings
 from api.elevators import views as elevator_views
-from api.inspections import reports, repository
+from api.inspections import correction_message, reports, repository
 from api.inspections.models import (
     FailedInspectionStatus,
     Inspection,
@@ -18,6 +18,7 @@ from api.inspections.models import (
     RequestStatus,
 )
 from api.inspections.schemas import ResultIn
+from api.notices.models import Notice, NoticeEmail, NoticeType
 from api.pagination import PageParams, SortParams, paginate_query
 
 FIRST_PAGE = PageParams(page=1, size=10)
@@ -174,6 +175,9 @@ def resolve_failed(
     Only the company that maintains the elevator can do it; another company's inspection, or
     one that did not fail, is reported as not found. One already resolved is refused. now is
     Aveiro's local time, without a time zone.
+
+    The owner gets a notice on the elevator, in the same transaction, and an email when they
+    still have to request the re-inspection (the hourly job of the reminders sends it).
     """
     inspection = repository.get_failed_for_update(db, inspection_id)
     if (
@@ -188,12 +192,40 @@ def resolve_failed(
     inspection.failed_status = FailedInspectionStatus.RESOLVED
     inspection.correction_notes = notes
     inspection.resolved_at = now
+    _tell_the_owner(db, inspection, now)
     db.commit()
     # Read again as the list shows it, with its re-inspection status.
     resolved = repository.get_failed(db, inspection_id)
     if resolved is None:
         raise FailedNotFound
     return resolved
+
+
+def _tell_the_owner(db: Session, inspection: Inspection, now: datetime) -> None:
+    """The notice of the confirmed correction, and its email to the owner unless the
+    re-inspection was already requested (then the notice is enough)."""
+    elevator = inspection.request.elevator
+    owner = elevator.owner
+    requested = repository.has_reinspection(db, inspection.id)
+    notice = Notice(
+        type=NoticeType.CORRECTION_CONFIRMED,
+        elevator_id=elevator.id,
+        subject=correction_message.SUBJECT,
+        body=correction_message.notice_body(
+            elevator,
+            inspection.performed_date,
+            inspection.correction_deadline,
+            inspection.correction_notes or "",
+            now,
+            requested=requested,
+        ),
+        recipients=f"{owner.name} <{owner.email}>",
+        created_at=now,
+    )
+    db.add(notice)
+    if not requested and owner.email:
+        db.flush()
+        db.add(NoticeEmail(notice_id=notice.id, to_address=owner.email))
 
 
 def count_assigned_requests(db: Session, user: User) -> dict[RequestStatus, int]:

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { resolveError, resolveFailedInspection } from '@/features/inspections/failed';
 import type { FailedInspection } from '@/features/inspections/failed';
 import { formatDate } from '@/shared/lib/dates';
+import { keyed } from '@/shared/lib/keyed';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import { usePrototype } from '@/app/state';
@@ -93,8 +94,15 @@ export function ResolveCorrection({
           </span>
         )}
       </div>
-      {/* O proprietário só passa a ver a correção com o aviso e o email (parte 2). */}
-      <p>A correção fica registada no elevador e visível para a Câmara Municipal de Aveiro.</p>
+      {/* Como o backend avisa o proprietário: aviso e email se ainda não pediu a reinspeção;
+          só o aviso se já a pediu. */}
+      <p>
+        {failed.reinspection
+          ? 'O proprietário será avisado de que a correção foi feita.'
+          : 'O proprietário será informado por email de que pode pedir a reinspeção.'}{' '}
+        A correção fica registada no elevador, visível para o proprietário e para a Câmara Municipal
+        de Aveiro.
+      </p>
       <div className="form-actions">
         <Button type="button" onClick={() => s.setModal(null)}>
           Cancelar
@@ -105,16 +113,4 @@ export function ResolveCorrection({
       </div>
     </form>
   );
-}
-
-/**
- * Cada linha com uma key única, mesmo que o texto se repita: a segunda «Porta…» fica «Porta…#2».
- */
-function keyed(lines: string[]) {
-  const seen: Record<string, number> = {};
-
-  return lines.map((text) => {
-    seen[text] = (seen[text] ?? 0) + 1;
-    return { text, key: `${text}#${seen[text]}` };
-  });
 }

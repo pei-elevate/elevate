@@ -407,8 +407,9 @@ def seed(db: Session) -> None:
 
     # Notices of the elevators of Condomínio Edifício Ria (notices in the mocks)
     ria = owners["Condomínio Edifício Ria"]
-    recipients = f"{ria.name} <{ria.email}>; {elevar.name} <{elevar.email}>"
-    # The deadline reminders go only to the owner, with the text the job writes.
+    # Every notice goes only to the owner, who requests the inspection: the deadline
+    # reminders (with the text the job writes) and the manual «Inspeção necessária» notice
+    # (the maintenance company does not receive it, decided with the team on 07/12/2026).
     owner_only = f"{ria.name} <{ria.email}>"
 
     def reminder(reference: str, due_date: date, created_at: datetime) -> Notice:
@@ -437,7 +438,7 @@ def seed(db: Session) -> None:
                     "O elevador 01.05.0079 precisa de ser inspecionado. Peça a inspeção à "
                     "Câmara Municipal de Aveiro com a maior brevidade."
                 ),
-                recipients=recipients,
+                recipients=owner_only,
                 created_at=datetime(2026, 11, 2, 11, 30),
             ),
             reminder("01.05.0154", date(2026, 6, 20), datetime(2026, 4, 21, 9, 0)),

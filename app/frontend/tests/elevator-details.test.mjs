@@ -104,9 +104,124 @@ test('o ofício usa o corpo guardado', () => {
     recipients: 'Condomínio Edifício Ria',
     body: 'Texto enviado',
   };
-  const html = renderToString(noticeModal(elevator, notice).body);
+  const modal = noticeModal(elevator, notice);
+  const html = renderToString(modal.body);
   assert.match(html, /Texto enviado/);
-  assert.match(html, /Assunto guardado/);
+  // O assunto é o título da janela, e não um número interno («Aviso 7»).
+  assert.equal(modal.title, 'Assunto guardado');
+});
+
+test('o ofício de um aviso da API não repete o que o texto já diz', () => {
+  const elevator = toElevator(apiElevator());
+  const notice = {
+    id: '7',
+    elevator: '01.05.0079',
+    date: '2026-11-02',
+    type: 'Automático',
+    subject: 'Assunto guardado',
+    recipients: 'Condomínio Edifício Ria',
+    body: 'Texto enviado',
+  };
+  const html = renderToString(noticeModal(elevator, notice).body);
+
+  assert.match(html, /Ofício · 02\/11\/2026/);
+  assert.match(html, /<strong>Para:<\/strong> (<!-- -->)?Condomínio Edifício Ria/);
+  // Sem referência inventada, sem «Conhecimento» (a manutenção não recebe o aviso), sem o
+  // assunto repetido e sem o quadro do elevador, que o texto já identifica.
+  assert.doesNotMatch(html, /OF-2026/);
+  assert.doesNotMatch(html, /Conhecimento/);
+  assert.doesNotMatch(html, /Assunto guardado/);
+  assert.doesNotMatch(html, /class="summary"/);
+});
+
+test('o ofício mantém os parágrafos e as linhas do texto do aviso', () => {
+  const elevator = toElevator(apiElevator());
+  const notice = {
+    id: '5',
+    elevator: '01.05.0285',
+    date: '2026-12-06',
+    type: 'Automático',
+    subject: 'Correção da inspeção reprovada confirmada',
+    recipients: 'Condomínio da Pega',
+    body: 'Primeiro parágrafo.\n\nElevador: 01.05.0285\nMorada: Rua da Pega 14\n\nÚltimo parágrafo.',
+  };
+  const html = renderToString(noticeModal(elevator, notice).body);
+
+  // Um parágrafo por bloco do texto e, dentro de cada um, uma linha nova por linha.
+  assert.match(
+    html,
+    /<div class="letter-body"><p>Primeiro parágrafo\.<\/p><p><strong>Elevador:<\/strong> 01\.05\.0285<br\/><strong>Morada:<\/strong> Rua da Pega 14<\/p><p>Último parágrafo\.<\/p><\/div>/,
+  );
+});
+
+test('no texto do aviso, os rótulos e as datas ficam a negrito', () => {
+  const elevator = toElevator(apiElevator());
+  const notice = {
+    id: '5',
+    elevator: '01.05.0285',
+    date: '2026-12-06',
+    type: 'Automático',
+    subject: 'Correção da inspeção reprovada confirmada',
+    recipients: 'Condomínio da Pega',
+    body:
+      'A Elevar, Lda. confirmou a 06/12/2026 a correção.\n\n' +
+      'Elevador: 01.05.0285\nMorada: Rua da Pega 14\n\n' +
+      'Correções indicadas pela empresa de manutenção:\nIluminação reparada.\n\n' +
+      'Pode pedir a reinspeção até 27/12/2026.',
+  };
+  const html = renderToString(noticeModal(elevator, notice).body);
+
+  assert.match(html, /<strong>Elevador:<\/strong> 01\.05\.0285/);
+  assert.match(html, /<strong>Morada:<\/strong> Rua da Pega 14/);
+  assert.match(html, /<strong>Correções indicadas pela empresa de manutenção:<\/strong>/);
+  assert.match(html, /<strong>06\/12\/2026<\/strong>/);
+  assert.match(html, /<strong>27\/12\/2026<\/strong>/);
+  // O resto do texto fica normal.
+  assert.match(html, /Iluminação reparada\./);
+  assert.doesNotMatch(html, /<strong>Iluminação/);
+});
+
+test('o texto escrito pela manutenção não leva negritos', () => {
+  const elevator = toElevator(apiElevator());
+  const notice = {
+    id: '5',
+    elevator: '01.05.0285',
+    date: '2026-12-06',
+    type: 'Automático',
+    subject: 'Correção da inspeção reprovada confirmada',
+    recipients: 'Condomínio da Pega',
+    body:
+      'Elevador: 01.05.0285\n\n' +
+      'Correções indicadas pela empresa de manutenção:\n' +
+      'Nota: trocado o cabo\nPeça encomendada a 05/12/2026\n\n' +
+      'Pode pedir a reinspeção até 27/12/2026.',
+  };
+  const html = renderToString(noticeModal(elevator, notice).body);
+
+  // O título do bloco é do sistema; as linhas a seguir foram escritas pela manutenção.
+  assert.match(html, /<strong>Correções indicadas pela empresa de manutenção:<\/strong>/);
+  assert.match(html, /<br\/>Nota: trocado o cabo<br\/>Peça encomendada a 05\/12\/2026<\/p>/);
+  assert.doesNotMatch(html, /<strong>Nota:/);
+  assert.doesNotMatch(html, /<strong>05\/12\/2026/);
+  // O resto do texto do sistema mantém os negritos.
+  assert.match(html, /<strong>Elevador:<\/strong>/);
+  assert.match(html, /<strong>27\/12\/2026<\/strong>/);
+});
+
+test('linhas repetidas no texto do aviso aparecem todas', () => {
+  const elevator = toElevator(apiElevator());
+  const notice = {
+    id: '6',
+    elevator: '01.05.0285',
+    date: '2026-12-06',
+    type: 'Automático',
+    subject: 'Assunto',
+    recipients: 'Condomínio da Pega',
+    body: 'Porta reparada.\nPorta reparada.\n\nPorta reparada.\nPorta reparada.',
+  };
+  const html = renderToString(noticeModal(elevator, notice).body);
+
+  assert.equal(html.match(/Porta reparada\./g).length, 4);
 });
 
 test('o ofício simulado mantém o texto do modelo', () => {
@@ -119,7 +234,10 @@ test('o ofício simulado mantém o texto do modelo', () => {
     subject: 'Necessidade de inspeção',
     recipients: 'Condomínio Edifício Ria',
   };
-  assert.match(renderToString(noticeModal(elevator, notice).body), /identificou a necessidade/);
+  const html = renderToString(noticeModal(elevator, notice).body);
+  assert.match(html, /identificou a necessidade/);
+  // O texto do modelo não diz qual é o elevador: o quadro fica.
+  assert.match(html, /class="summary"/);
 });
 
 test('um id não numérico mostra elevador não encontrado', () => {

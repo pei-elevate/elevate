@@ -442,6 +442,17 @@ test('o aviso simulado do gestor junta-se aos da API', async () => {
   await mount('gestor', '/historico/1');
 
   await click('Enviar aviso de inspeção');
+  // Só para o proprietário: a manutenção não recebe este aviso.
+  assert.match(dialog(), /\(proprietário\)\?/);
+  assert.doesNotMatch(dialog(), /empresa de manutenção/);
+  // A pergunta e a nota sobre o correio eletrónico ficam em parágrafos separados.
+  const paragraphs = [...document.querySelectorAll('dialog .dialog-body > p')].map(
+    (p) => p.textContent,
+  );
+  assert.deepEqual(paragraphs, [
+    'Enviar um aviso de necessidade de inspeção do 01.05.0079 a Condomínio Edifício Ria (proprietário)?',
+    'Neste protótipo não será enviado correio eletrónico.',
+  ]);
   await click('Enviar aviso');
   assert.match(main(), /Necessidade de inspeção/);
   assert.match(main(), /Inspeção necessária/);

@@ -334,12 +334,12 @@ test('a janela mostra as não conformidades e traz o texto já preenchido', asyn
   assert.deepEqual(items, ['Iluminação da cabina insuficiente.', 'Botão de alarme sem resposta.']);
   assert.match(text, /O que foi corrigido/);
   assert.equal(notes().value, 'Iluminação da cabina insuficiente.\nBotão de alarme sem resposta.');
-  // O proprietário só passa a ver a correção com o aviso e o email (parte 2).
+  // Sem reinspeção pedida, o proprietário recebe o aviso e o email (ELEV-62, parte 2).
+  assert.match(text, /O proprietário será informado por email de que pode pedir a reinspeção\./);
   assert.match(
     text,
-    /A correção fica registada no elevador e visível para a Câmara Municipal de Aveiro\./,
+    /A correção fica registada no elevador, visível para o proprietário e para a Câmara Municipal de Aveiro\./,
   );
-  assert.doesNotMatch(text, /proprietário/);
 });
 
 test('confirmar envia o que foi corrigido, em nome da manutenção, e a linha passa a Corrigida', async () => {
@@ -441,4 +441,15 @@ test('duas não conformidades iguais aparecem as duas, sem avisos do React', asy
     'sem aviso de keys repetidas',
   );
   errors.mockRestore();
+});
+
+test('com a reinspeção já pedida, a janela diz que o proprietário só é avisado', async () => {
+  stubApi(() => [failed({ reinspection_status: 'awaiting_scheduling' })]);
+  await mount('manutencao');
+
+  await openCorrection();
+
+  const text = dialog().textContent;
+  assert.match(text, /O proprietário será avisado de que a correção foi feita\./);
+  assert.doesNotMatch(text, /por email/);
 });
