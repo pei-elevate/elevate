@@ -253,6 +253,26 @@ export async function getElevatorCounts(role: Role): Promise<ElevatorCounts> {
   };
 }
 
+/** O que está pendente hoje, para os cartões do painel do gestor (ELEV-67). */
+export interface Indicators {
+  pendingValidations: number;
+  urgentNotices: number;
+  overdueInspections: number;
+}
+
+export async function getIndicators(role: Role): Promise<Indicators> {
+  const indicators = await api<{
+    pending_validations: number;
+    urgent_notices: number;
+    overdue_inspections: number;
+  }>('/elevators/indicators', role);
+  return {
+    pendingValidations: indicators.pending_validations,
+    urgentNotices: indicators.urgent_notices,
+    overdueInspections: indicators.overdue_inspections,
+  };
+}
+
 export function getElevator(role: Role, id: number) {
   return api<ApiElevator>(`/elevators/${id}`, role);
 }
