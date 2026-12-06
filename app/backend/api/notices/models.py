@@ -11,6 +11,8 @@ class NoticeType(StrEnum):
     INSPECTION_DUE = "inspection_due"  # Automatic: periodic inspection deadline
     INSPECTION_REQUIRED = "inspection_required"  # Manual: an inspection is needed
     MISSING_REGISTRATION = "missing_registration"  # Alert to the owner of an unregistered permit
+    # Automatic: the maintenance company confirmed it corrected a failed inspection (ELEV-62).
+    CORRECTION_CONFIRMED = "correction_confirmed"
 
 
 class EmailStatus(StrEnum):

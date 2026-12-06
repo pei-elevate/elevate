@@ -164,7 +164,7 @@ export interface ApiElevatorInspection {
 /** Aviso enviado sobre um elevador (`ElevatorNoticeOut`). */
 export interface ApiElevatorNotice {
   id: number;
-  type: 'inspection_due' | 'inspection_required';
+  type: 'inspection_due' | 'inspection_required' | 'correction_confirmed';
   subject: string;
   body: string;
   recipients: string;
@@ -195,6 +195,8 @@ export const ownerTypeLabels: Record<OwnerType, string> = {
 export const noticeTypeLabels: Record<ApiElevatorNotice['type'], ElevatorNotice['type']> = {
   inspection_due: 'Automático',
   inspection_required: 'Manual',
+  // A manutenção confirmou a correção de uma reprovada (ELEV-62).
+  correction_confirmed: 'Automático',
 };
 
 /** Uma página dos elevadores do perfil, com a pesquisa, os filtros e a ordenação dados. */

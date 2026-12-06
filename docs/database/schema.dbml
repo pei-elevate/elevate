@@ -59,6 +59,7 @@ Enum notice_type {
   inspection_due [note: 'Automático: prazo da inspeção periódica']
   inspection_required [note: 'Manual: necessidade de inspeção']
   missing_registration [note: 'Alerta ao proprietário de um alvará sem registo']
+  correction_confirmed [note: 'Automático: a manutenção confirmou a correção de uma inspeção reprovada']
 }
 
 Enum email_status {

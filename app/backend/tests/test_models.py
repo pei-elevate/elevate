@@ -180,6 +180,42 @@ def test_an_inspection_keeps_what_was_corrected_and_when(db):
     assert db.get(Inspection, pending.id).resolved_at is None
 
 
+def test_a_notice_can_say_that_the_correction_was_confirmed(db):
+    """ELEV-62: the owner is told when the maintenance company confirms a correction."""
+    from datetime import date
+
+    from api.accounts.models import MaintenanceCompany, Owner, OwnerType
+    from api.elevators.models import Elevator
+    from api.notices.models import Notice, NoticeType
+
+    owner = Owner(type=OwnerType.CONDOMINIUM, name="Condomínio", nif="900000001", email="a@ex.pt")
+    company = MaintenanceCompany(name="Elevar, Lda.")
+    db.add_all([owner, company])
+    db.flush()
+    elevator = Elevator(
+        owner_id=owner.id,
+        maintenance_company_id=company.id,
+        address="Rua da Pega 14",
+        postal_code="3810-000",
+        parish="Esgueira",
+        service_date=date(2015, 1, 1),
+    )
+    db.add(elevator)
+    db.flush()
+    notice = Notice(
+        type=NoticeType.CORRECTION_CONFIRMED,
+        elevator_id=elevator.id,
+        subject="Correção confirmada",
+        body="A Elevar, Lda. confirmou a correção.",
+        recipients="Condomínio <a@ex.pt>",
+    )
+    db.add(notice)
+    db.flush()
+    db.expire_all()
+
+    assert db.get(Notice, notice.id).type == NoticeType.CORRECTION_CONFIRMED
+
+
 def test_one_reminder_per_elevator_deadline_and_threshold(db):
     """The partial unique index: a repeated reminder is refused, other notices are not."""
     from datetime import date

@@ -155,6 +155,11 @@ test('um aviso da API fica com o corpo e o tipo em português', () => {
     body: 'Texto enviado',
   });
   assert.equal(toNotice({ ...notice, type: 'inspection_due' }, '01.05.0079').type, 'Automático');
+  // ELEV-62: o aviso de que a manutenção confirmou a correção também é automático.
+  assert.equal(
+    toNotice({ ...notice, type: 'correction_confirmed' }, '01.05.0079').type,
+    'Automático',
+  );
 });
 
 test('uma resposta depois de cancelar não é entregue', async () => {
