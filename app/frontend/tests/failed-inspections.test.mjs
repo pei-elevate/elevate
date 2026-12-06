@@ -334,10 +334,12 @@ test('a janela mostra as não conformidades e traz o texto já preenchido', asyn
   assert.deepEqual(items, ['Iluminação da cabina insuficiente.', 'Botão de alarme sem resposta.']);
   assert.match(text, /O que foi corrigido/);
   assert.equal(notes().value, 'Iluminação da cabina insuficiente.\nBotão de alarme sem resposta.');
+  // O proprietário só passa a ver a correção com o aviso e o email (parte 2).
   assert.match(
     text,
-    /A correção fica registada no elevador e visível para o proprietário e para a Câmara Municipal de Aveiro\./,
+    /A correção fica registada no elevador e visível para a Câmara Municipal de Aveiro\./,
   );
+  assert.doesNotMatch(text, /proprietário/);
 });
 
 test('confirmar envia o que foi corrigido, em nome da manutenção, e a linha passa a Corrigida', async () => {
@@ -423,4 +425,20 @@ test('cancelar fecha a janela sem enviar nada', async () => {
 
   assert.ok(!dialog().open);
   assert.equal(posts(fetch).length, 0);
+});
+
+test('duas não conformidades iguais aparecem as duas, sem avisos do React', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  stubApi(() => [failed({ nonconformities: 'Porta sem encravamento.\nPorta sem encravamento.' })]);
+  await mount('manutencao');
+
+  await openCorrection();
+
+  const items = [...dialog().querySelectorAll('li')].map((li) => li.textContent);
+  assert.deepEqual(items, ['Porta sem encravamento.', 'Porta sem encravamento.']);
+  assert.ok(
+    !errors.mock.calls.some((args) => /same key/.test(args.map(String).join(' '))),
+    'sem aviso de keys repetidas',
+  );
+  errors.mockRestore();
 });

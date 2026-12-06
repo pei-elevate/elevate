@@ -27,7 +27,7 @@ export function ResolveCorrection({
   const [fieldError, setFieldError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
-  const items = failed.nonconformities.split('\n').filter((line) => line.trim());
+  const items = keyed(failed.nonconformities.split('\n').filter((line) => line.trim()));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -66,7 +66,7 @@ export function ResolveCorrection({
       <p>Não conformidades da inspeção de {formatDate(failed.performed)}:</p>
       <ul>
         {items.map((item) => (
-          <li key={item}>{item}</li>
+          <li key={item.key}>{item.text}</li>
         ))}
       </ul>
       <div className="field wide">
@@ -93,10 +93,8 @@ export function ResolveCorrection({
           </span>
         )}
       </div>
-      <p>
-        A correção fica registada no elevador e visível para o proprietário e para a Câmara
-        Municipal de Aveiro.
-      </p>
+      {/* O proprietário só passa a ver a correção com o aviso e o email (parte 2). */}
+      <p>A correção fica registada no elevador e visível para a Câmara Municipal de Aveiro.</p>
       <div className="form-actions">
         <Button type="button" onClick={() => s.setModal(null)}>
           Cancelar
@@ -107,4 +105,16 @@ export function ResolveCorrection({
       </div>
     </form>
   );
+}
+
+/**
+ * Cada linha com uma key única, mesmo que o texto se repita: a segunda «Porta…» fica «Porta…#2».
+ */
+function keyed(lines: string[]) {
+  const seen: Record<string, number> = {};
+
+  return lines.map((text) => {
+    seen[text] = (seen[text] ?? 0) + 1;
+    return { text, key: `${text}#${seen[text]}` };
+  });
 }
