@@ -31,16 +31,23 @@ export function OfficialLetter({
         <strong>Para:</strong> {elevator.owner}
       </p>
       <div className="letter-body">
-        {keyed(paragraphs(body).map((lines) => lines.join('\n'))).map((paragraph) => (
-          <p key={paragraph.key}>
-            {keyed(paragraph.text.split('\n')).map((line, i) => (
-              <Fragment key={line.key}>
-                {i > 0 && <br />}
-                {emphasize(line.text)}
-              </Fragment>
-            ))}
-          </p>
-        ))}
+        {keyed(paragraphs(body).map((lines) => lines.join('\n'))).map((paragraph) => {
+          const lines = keyed(paragraph.text.split('\n'));
+          // Depois de um título («Correções indicadas…:») vem texto escrito por outra pessoa
+          // (a manutenção): fica tal como foi escrito, sem negritos.
+          const quoted = isHeading(lines[0].text);
+
+          return (
+            <p key={paragraph.key}>
+              {lines.map((line, i) => (
+                <Fragment key={line.key}>
+                  {i > 0 && <br />}
+                  {quoted && i > 0 ? line.text : emphasize(line.text)}
+                </Fragment>
+              ))}
+            </p>
+          );
+        })}
       </div>
       {details && (
         <Summary
@@ -72,6 +79,12 @@ function paragraphs(text: string) {
 // para não apanhar frases que têm dois pontos depois de uma data.
 const LABEL = /^([^:\d]{1,60}):(.*)$/;
 const DATE = /(\d{2}\/\d{2}\/\d{4})/;
+
+/** Uma linha que é só um rótulo («Correções indicadas pela empresa de manutenção:»). */
+function isHeading(line: string) {
+  const label = LABEL.exec(line);
+  return !!label && !label[2].trim();
+}
 
 /** A linha com as palavras-chave a negrito: o rótulo no início e as datas. */
 function emphasize(line: string): ReactNode {
