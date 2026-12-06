@@ -153,15 +153,20 @@ def indicators(db: Session, today: date) -> Indicators:
     urgent_until = today + timedelta(days=URGENT_DAYS)
     return Indicators(
         pending_validations=repository.count_registrations(db, RegistrationStatus.PENDING_APPROVAL),
-        urgent_notices=sum(
-            1
-            for v in views_
-            if v.certificate_status == CertificateStatus.DUE_SOON
-            and v.last_inspection.valid_until <= urgent_until
-        ),
+        urgent_notices=sum(1 for v in views_ if _is_urgent(v, urgent_until)),
         overdue_inspections=sum(
             1 for v in views_ if v.certificate_status == CertificateStatus.OVERDUE
         ),
+    )
+
+
+def _is_urgent(view: ElevatorView, until: date) -> bool:
+    """Due soon, and the certificate ends by `until`."""
+    valid_until = view.last_inspection.valid_until if view.last_inspection else None
+    return (
+        view.certificate_status == CertificateStatus.DUE_SOON
+        and valid_until is not None
+        and valid_until <= until
     )
 
 
