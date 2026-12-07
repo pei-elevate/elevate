@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { InspectionCalendar } from '@/features/dashboard/InspectionCalendar';
-import { getElevatorCounts, listElevators, load } from '@/features/elevators/api';
-import type { ElevatorCounts } from '@/features/elevators/api';
+import { getElevatorCounts, getIndicators, listElevators, load } from '@/features/elevators/api';
+import type { ElevatorCounts, Indicators } from '@/features/elevators/api';
 import type { ListParams } from '@/shared/api/page';
 import { useServerList } from '@/shared/lib/useServerList';
 import { RequestCard } from '@/features/dashboard/RequestCard';
@@ -47,6 +47,16 @@ export function DashboardPage() {
       ),
     [role],
   );
+  // Os cartões do gestor: o que está pendente hoje, contado no servidor (ELEV-67).
+  const [indicators, setIndicators] = useState<Indicators | null>(null);
+  useEffect(() => {
+    if (owner) return;
+    return load(
+      () => getIndicators(role),
+      setIndicators,
+      () => setIndicators(null),
+    );
+  }, [role, owner]);
   // A vista fica no modelo para se manter ao voltar dos detalhes.
   const saved = s.dashboardView[s.route.role] || {
     view: 'Tabela',
@@ -128,19 +138,19 @@ export function DashboardPage() {
           <>
             <Metric
               label="Validações pendentes"
-              value={s.pendingRegistrations?.length ?? '—'}
+              value={indicators?.pendingValidations ?? '—'}
               description="Registos para analisar"
               tone="green"
             />
             <Metric
-              label="A vencer"
-              value={count('A vencer')}
-              description="Prazo próximo do fim"
+              label="Avisos urgentes"
+              value={indicators?.urgentNotices ?? '—'}
+              description="Prazo nos próximos 30 dias"
               tone="yellow"
             />
             <Metric
               label="Inspeções em atraso"
-              value={count('Em atraso')}
+              value={indicators?.overdueInspections ?? '—'}
               description="Certificado caducado"
               tone="red"
             />

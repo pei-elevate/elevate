@@ -183,6 +183,7 @@ const api = {
   '/elevators': list,
   '/elevators/counts': countsOf(list),
   '/elevators/filters': filterOptions,
+  '/elevators/indicators': { pending_validations: 0, urgent_notices: 0, overdue_inspections: 0 },
   '/elevators/1': detail,
   '/elevators/1/inspections': inspections,
   '/elevators/1/notices': notices,
@@ -257,6 +258,46 @@ test('o painel do gestor mostra o erro da lista', async () => {
   await mount('gestor', '/painel');
 
   assert.match(main(), /Não foi possível carregar os elevadores\./);
+});
+
+test('o painel do gestor mostra os cartões do que está pendente hoje (ELEV-67)', async () => {
+  const fetch = stubApi({
+    ...api,
+    '/elevators/indicators': { pending_validations: 3, urgent_notices: 5, overdue_inspections: 2 },
+    '/elevators/counts': {
+      total: 40,
+      by_status: { valid: 30, due_soon: 7, overdue: 2, failed: 1, not_inspected: 0 },
+    },
+  });
+  await mount('gestor', '/painel');
+
+  const cards = [...document.querySelectorAll('section[aria-label="Indicadores"] .metric')].map(
+    (card) => [card.querySelector('span').textContent, card.querySelector('strong').textContent],
+  );
+  assert.deepEqual(cards, [
+    ['Validações pendentes', '3'],
+    ['Avisos urgentes', '5'],
+    ['Inspeções em atraso', '2'],
+    ['Inspeções reprovadas', '1'],
+  ]);
+  assert.ok(fetch.mock.calls.some(([url]) => url === '/api/elevators/indicators'));
+});
+
+test('o proprietário não pede os indicadores do gestor', async () => {
+  const fetch = stubApi(api);
+  await mount('proprietario', '/painel');
+
+  assert.ok(!fetch.mock.calls.some(([url]) => url === '/api/elevators/indicators'));
+  assert.doesNotMatch(main(), /Avisos urgentes/);
+});
+
+test('sem os indicadores, os cartões do gestor mostram um traço', async () => {
+  stubApi({ ...api, '/elevators/indicators': 500 });
+  await mount('gestor', '/painel');
+
+  assert.match(main(), /Validações pendentes—/);
+  assert.match(main(), /Avisos urgentes—/);
+  assert.match(main(), /Inspeções em atraso—/);
 });
 
 test('a EMA vê as métricas da sua lista', async () => {

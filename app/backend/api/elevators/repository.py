@@ -32,6 +32,11 @@ def list_registrations(
     return list(db.scalars(query))
 
 
+def count_registrations(db: Session, status: RegistrationStatus) -> int:
+    query = select(func.count()).select_from(Elevator).where(Elevator.registration_status == status)
+    return db.scalar(query) or 0
+
+
 def get_registration(db: Session, elevator_id: int) -> Elevator | None:
     return db.get(Elevator, elevator_id)
 

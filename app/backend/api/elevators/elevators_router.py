@@ -18,6 +18,7 @@ from api.elevators.schemas import (
     ElevatorNoticeOut,
     ElevatorOut,
     ElevatorSummaryOut,
+    IndicatorsOut,
 )
 from api.notices.models import Notice
 from api.pagination import Page, PageParams, SortParams, page_params, paginate_list, sort_params
@@ -29,6 +30,7 @@ Viewer = Annotated[
     User,
     Depends(require_role(UserRole.OWNER, UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
 ]
+Manager = Annotated[User, Depends(require_role(UserRole.MUNICIPAL_MANAGER))]
 
 
 @contextmanager
@@ -74,6 +76,12 @@ def filter_options(db: Db, user: Viewer) -> ElevatorFilterOptionsOut:
 def counts(db: Db, user: Viewer) -> ElevatorCountsOut:
     visible = views.list_elevators(db, user, date.today())
     return ElevatorCountsOut(total=len(visible), by_status=views.count_by_status(visible))
+
+
+@router.get("/indicators", response_model=IndicatorsOut)
+def indicators(db: Db, _: Manager) -> IndicatorsOut:
+    """What is pending today, for the count cards on the manager's dashboard (ELEV-67)."""
+    return IndicatorsOut.model_validate(views.indicators(db, date.today()), from_attributes=True)
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)

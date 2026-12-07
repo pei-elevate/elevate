@@ -807,6 +807,54 @@ def test_options_and_counts_forbidden_for_other_roles(client: TestClient, world:
     assert client.get(f"{URL}/{path}", headers={"X-User-Id": "inspection"}).status_code == 403
 
 
+# Indicators on the manager's dashboard (ELEV-67)
+
+
+def test_indicators_count_what_is_pending_today(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    today = date.today()
+
+    def inspected(reference: str, valid_until: date, result=InspectionResult.APPROVED):
+        elevator = add_elevator(db, world, reference)
+        make_inspection(db, elevator, reference, in_force, today - timedelta(days=700), result,
+                        valid_until)  # fmt: skip
+
+    inspected("02.01.0001", today + timedelta(days=30))  # Last reminder: urgent.
+    inspected("02.01.0002", today)  # Ends today: urgent, not yet overdue.
+    inspected("02.01.0003", today + timedelta(days=31))  # Due soon, but not urgent yet.
+    inspected("02.01.0004", today - timedelta(days=1))  # Overdue.
+    inspected("02.01.0005", today + timedelta(days=10), InspectionResult.FAILED)  # Failed.
+    add_elevator(db, world, None, registration_status=RegistrationStatus.PENDING_APPROVAL)
+    add_elevator(db, world, None, registration_status=RegistrationStatus.REJECTED)
+
+    response = client.get(f"{URL}/indicators", headers=MANAGER)
+    assert response.status_code == 200, response.text
+    # The world already has one registration waiting for review.
+    assert response.json() == {
+        "pending_validations": 2,
+        "urgent_notices": 2,
+        "overdue_inspections": 1,
+    }
+
+
+def test_indicators_are_zero_without_data(client: TestClient, db: Session):
+    db.add(User(external_id="manager", name="manager", email="m@ex.pt",
+                role=UserRole.MUNICIPAL_MANAGER))  # fmt: skip
+    db.flush()
+    assert client.get(f"{URL}/indicators", headers=MANAGER).json() == {
+        "pending_validations": 0,
+        "urgent_notices": 0,
+        "overdue_inspections": 0,
+    }
+
+
+@pytest.mark.parametrize("user", ["owner-a", "maintenance-a", "urban", "inspection"])
+def test_indicators_only_for_the_manager(client: TestClient, world: World, user):
+    response = client.get(f"{URL}/indicators", headers={"X-User-Id": user})
+    assert response.status_code == 403
+
+
 def test_the_history_rejects_a_request_without_an_inspection():
     with pytest.raises(ValueError, match="has no inspection"):
         ElevatorInspectionOut.from_request(InspectionRequest(id=1))

@@ -186,6 +186,14 @@ class ElevatorCountsOut(BaseModel):
     by_status: dict[CertificateStatus, int]
 
 
+class IndicatorsOut(BaseModel):
+    """The manager's count cards: pending validations, urgent notices, overdue inspections."""
+
+    pending_validations: int
+    urgent_notices: int
+    overdue_inspections: int
+
+
 class ContactOut(OrmSchema):
     name: str
     email: str | None
