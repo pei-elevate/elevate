@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, 
 from api.elevators.models import EquipmentType
 from api.inspections.models import (
     FailedInspectionStatus,
+    FailedSubstatus,
     Inspection,
     InspectionResult,
     RequestStatus,
@@ -176,6 +177,8 @@ class FailedInspectionOut(BaseModel):
     correction_notes: str | None
     resolved_at: datetime | None
     reinspection_status: RequestStatus | None
+    reinspection_result: InspectionResult | None
+    substatus: FailedSubstatus
 
     @classmethod
     def of(cls, inspection: Inspection) -> Self:
@@ -191,6 +194,8 @@ class FailedInspectionOut(BaseModel):
             correction_notes=inspection.correction_notes,
             resolved_at=inspection.resolved_at,
             reinspection_status=inspection.reinspection_status,
+            reinspection_result=inspection.reinspection_result,
+            substatus=inspection.substatus,
         )
 
 

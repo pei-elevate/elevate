@@ -32,6 +32,20 @@ class FailedInspectionStatus(StrEnum):
     RESOLVED = "resolved"  # Corrigida
 
 
+class FailedSubstatus(StrEnum):
+    """Where a failed inspection stands, worked out from its correction and its newest
+    re-inspection (Check Failed Inspections and Re-inspections, ELEV-65). Not stored."""
+
+    AWAITING_CORRECTION = "awaiting_correction"  # Aguarda correção
+    CORRECTION_OVERDUE = "correction_overdue"  # Correção em atraso
+    AWAITING_REINSPECTION_REQUEST = "awaiting_reinspection_request"  # Reinspeção por pedir
+    # Reinspeção por pedir, fora do prazo
+    REINSPECTION_REQUEST_OVERDUE = "reinspection_request_overdue"
+    REINSPECTION_IN_PROGRESS = "reinspection_in_progress"  # Reinspeção em curso
+    REINSPECTION_APPROVED = "reinspection_approved"  # Reinspeção aprovada
+    REINSPECTION_FAILED = "reinspection_failed"  # Reinspeção reprovada
+
+
 class InspectionRequest(Base):
     __tablename__ = "inspection_requests"
 
@@ -128,3 +142,7 @@ class Inspection(Base):
     # Loaded only by the failed inspections list: the status of the newest re-inspection
     # requested for this failed inspection, None if none was.
     reinspection_status: Mapped[RequestStatus | None] = query_expression()
+    # Also loaded only by that list: the result of the newest re-inspection, None until it is
+    # done, and where the failed inspection stands (ELEV-65).
+    reinspection_result: Mapped[InspectionResult | None] = query_expression()
+    substatus: Mapped[FailedSubstatus | None] = query_expression()

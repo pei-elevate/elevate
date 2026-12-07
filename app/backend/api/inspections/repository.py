@@ -1,10 +1,13 @@
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from datetime import date
+
+from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, with_expression
 
 from api.accounts.models import MaintenanceCompany
 from api.elevators.models import Elevator
 from api.inspections.models import (
     FailedInspectionStatus,
+    FailedSubstatus,
     Inspection,
     InspectionRequest,
     InspectionResult,
@@ -85,28 +88,26 @@ def requests_query(
 
 
 def failed_query(
+    today: date,
     *,
     maintenance_company_id: int | None = None,
     statuses: list[FailedInspectionStatus] | None = None,
+    substatuses: list[FailedSubstatus] | None = None,
     text: str | None = None,
 ) -> Select[Inspection]:
     """The query for failed inspections, the ones awaiting correction first, then by the
     correction deadline (the nearest first) and id.
 
     maintenance_company_id keeps the ones of the elevators that company maintains; with none,
-    all of them. statuses keeps the ones in any of them. text matches part of the process
-    number, the internal reference, the DGE number or the address. Each inspection comes with
-    its request, elevator and maintenance company, and the status of its newest re-inspection.
+    all of them. statuses keeps the ones in any of them, substatuses the ones where they stand
+    (see substatus) in any of them. text matches part of the process number, the internal
+    reference, the DGE number or the address. Each inspection comes with its request, elevator
+    and maintenance company, the status and result of its newest re-inspection, and its
+    substatus as of today (Aveiro's date).
     """
-    reinspection = aliased(InspectionRequest)
-    reinspection_status = (
-        select(reinspection.status)
-        .where(reinspection.original_inspection_id == Inspection.id)
-        .order_by(reinspection.submitted_at.desc(), reinspection.id.desc())
-        .limit(1)
-        .correlate(Inspection)
-        .scalar_subquery()
-    )
+    reinspection_status = _newest_reinspection(lambda request, _: request.status)
+    reinspection_result = _newest_reinspection(lambda _, inspection: inspection.result)
+    stands = substatus(today, reinspection_status, reinspection_result)
     query = (
         select(Inspection)
         .join(Inspection.request)
@@ -117,7 +118,11 @@ def failed_query(
             .contains_eager(InspectionRequest.elevator)
             .contains_eager(Elevator.maintenance_company),
             with_expression(Inspection.reinspection_status, reinspection_status),
+            with_expression(Inspection.reinspection_result, reinspection_result),
+            with_expression(Inspection.substatus, stands),
         )
+        # The expressions are worked out again even for inspections already in the session.
+        .execution_options(populate_existing=True)
         .where(Inspection.result == InspectionResult.FAILED)
         .order_by(
             Inspection.failed_status,
@@ -125,6 +130,8 @@ def failed_query(
             Inspection.id,
         )
     )
+    if substatuses:
+        query = query.where(stands.in_(substatuses))
     if maintenance_company_id is not None:
         query = query.where(Elevator.maintenance_company_id == maintenance_company_id)
     if statuses:
@@ -178,9 +185,56 @@ def get_failed_for_update(db: Session, inspection_id: int) -> Inspection | None:
     return inspection
 
 
-def get_failed(db: Session, inspection_id: int) -> Inspection | None:
-    """The failed inspection as the list shows it, with its re-inspection status."""
-    return db.scalars(failed_query().where(Inspection.id == inspection_id)).first()
+def get_failed(db: Session, inspection_id: int, today: date) -> Inspection | None:
+    """The failed inspection as the list shows it, with its re-inspection and substatus."""
+    return db.scalars(failed_query(today).where(Inspection.id == inspection_id)).first()
+
+
+def _newest_reinspection(column) -> ColumnElement:
+    """A column of the newest re-inspection requested for the failed inspection of the outer
+    query (and of its result, once there is one); None when none was requested. column picks
+    it from the re-inspection request and its inspection."""
+    request = aliased(InspectionRequest)
+    inspection = aliased(Inspection)
+    return (
+        select(column(request, inspection))
+        .select_from(request)
+        .outerjoin(inspection, inspection.request_id == request.id)
+        .where(request.original_inspection_id == Inspection.id)
+        .order_by(request.submitted_at.desc(), request.id.desc())
+        .limit(1)
+        .correlate(Inspection)
+        .scalar_subquery()
+    )
+
+
+def substatus(
+    today: date, reinspection_status: ColumnElement, reinspection_result: ColumnElement
+) -> ColumnElement[str]:
+    """Where a failed inspection stands (ELEV-65), from its newest re-inspection and its
+    correction. The re-inspection's result decides first. Without it, one not corrected yet is
+    late after the correction deadline; one corrected is in progress once the re-inspection
+    is requested, and the owner is late to request it after that same deadline."""
+    corrected = Inspection.failed_status == FailedInspectionStatus.RESOLVED
+    past_deadline = Inspection.correction_deadline < today
+    return case(
+        (
+            reinspection_result == InspectionResult.APPROVED,
+            FailedSubstatus.REINSPECTION_APPROVED.value,
+        ),
+        (
+            reinspection_result == InspectionResult.FAILED,
+            FailedSubstatus.REINSPECTION_FAILED.value,
+        ),
+        (
+            and_(~func.coalesce(corrected, False), past_deadline),
+            FailedSubstatus.CORRECTION_OVERDUE.value,
+        ),
+        (~func.coalesce(corrected, False), FailedSubstatus.AWAITING_CORRECTION.value),
+        (reinspection_status.is_not(None), FailedSubstatus.REINSPECTION_IN_PROGRESS.value),
+        (past_deadline, FailedSubstatus.REINSPECTION_REQUEST_OVERDUE.value),
+        else_=FailedSubstatus.AWAITING_REINSPECTION_REQUEST.value,
+    )
 
 
 def has_reinspection(db: Session, inspection_id: int) -> bool:

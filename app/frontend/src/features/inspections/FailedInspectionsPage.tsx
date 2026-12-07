@@ -1,5 +1,9 @@
 import { detailPage } from '@/features/elevators/links';
-import { failedStatusFilters, listFailedInspections } from '@/features/inspections/failed';
+import {
+  failedStatusFilters,
+  listFailedInspections,
+  substatusLabels,
+} from '@/features/inspections/failed';
 import type { FailedInspection } from '@/features/inspections/failed';
 import { ResolveCorrection } from '@/features/inspections/ResolveCorrection';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
@@ -16,19 +20,31 @@ import { Icon } from '@/shared/ui/Icon';
 import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Search } from '@/shared/ui/Search';
+import { Select } from '@/shared/ui/Select';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
 
 type Filter = keyof typeof failedStatusFilters;
 
-const listOptions = { allowed: { failed_status: Object.values(failedStatusFilters) } };
+const listOptions = {
+  allowed: {
+    failed_status: Object.values(failedStatusFilters),
+    substatus: Object.keys(substatusLabels),
+  },
+};
+
+const substatusOptions = [
+  { value: '', label: 'Todas' },
+  ...Object.entries(substatusLabels).map(([value, label]) => ({ value, label })),
+];
 
 const labelOf = (status: string | string[] | undefined) =>
   (Object.keys(failedStatusFilters) as Filter[]).find((k) => failedStatusFilters[k] === status) ??
   'Todas';
 
 // Reprovadas da API (ELEV-62): as dos elevadores da empresa de manutenção, ou todas para o
-// gestor. Só a manutenção confirma a correção, por isso só ela tem a coluna «Ação».
+// gestor. Só a manutenção confirma a correção, por isso só ela tem a coluna «Ação». O gestor
+// vê também onde está cada uma e filtra por isso, para ver o que pede atenção (ELEV-65).
 export function FailedInspectionsPage() {
   const s = usePrototype();
   const role = s.route.role;
@@ -57,6 +73,7 @@ export function FailedInspectionsPage() {
     });
   }
   const query = typeof list.params.q === 'string' ? list.params.q : '';
+  const substatus = typeof list.params.substatus === 'string' ? list.params.substatus : '';
 
   return (
     <>
@@ -83,6 +100,14 @@ export function FailedInspectionsPage() {
             }
             label="Correções"
           />
+          {manager && (
+            <Select
+              label="Situação"
+              value={substatus}
+              onChange={(v) => list.setParam('substatus', v)}
+              options={substatusOptions}
+            />
+          )}
           <Search value={query} onChange={(q) => list.setParam('q', q)} />
           <button className="text-button clear-filters" onClick={list.clearFilters}>
             Limpar filtros
@@ -96,6 +121,7 @@ export function FailedInspectionsPage() {
               'Elevador / morada',
               'Reprovada em',
               'Prazo de correção',
+              ...(manager ? ['Situação'] : []),
               'Correções',
               'Reinspeção',
               'Relatório',
@@ -118,6 +144,11 @@ export function FailedInspectionsPage() {
                 <td>
                   <Deadline failed={f} />
                 </td>
+                {manager && (
+                  <td>
+                    <Badge>{f.substatus}</Badge>
+                  </td>
+                )}
                 <td>
                   <Badge>{f.resolved ? 'Corrigida' : 'Não corrigida'}</Badge>
                 </td>
@@ -147,7 +178,7 @@ export function FailedInspectionsPage() {
             ))}
             {!list.items.length && (
               <tr>
-                <td colSpan={manager ? 6 : 7}>
+                <td colSpan={7}>
                   <Empty />
                 </td>
               </tr>

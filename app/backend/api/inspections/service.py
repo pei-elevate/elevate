@@ -12,6 +12,7 @@ from api.elevators import views as elevator_views
 from api.inspections import correction_message, reports, repository
 from api.inspections.models import (
     FailedInspectionStatus,
+    FailedSubstatus,
     Inspection,
     InspectionRequest,
     InspectionResult,
@@ -141,24 +142,29 @@ def _followed_query(
 def list_failed(
     db: Session,
     user: User,
+    today: date,
     statuses: list[FailedInspectionStatus] | None = None,
     text: str | None = None,
     page: PageParams = FIRST_PAGE,
+    substatuses: list[FailedSubstatus] | None = None,
 ) -> tuple[list[Inspection], int]:
     """A page of the failed inspections the user follows (Manage Failed Inspection), and how
-    many there are in all.
+    many there are in all, each with where it stands as of today (Check Failed Inspections and
+    Re-inspections).
 
     A maintenance company sees the ones of the elevators it maintains, the municipal manager
     all of them. A maintenance user without a company set up sees none.
     """
-    query = _failed_query(user, statuses, text)
+    query = _failed_query(user, today, statuses, substatuses, text)
     return ([], 0) if query is None else paginate_query(db, query, page)
 
 
 def _failed_query(
     user: User,
-    statuses: list[FailedInspectionStatus] | None = None,
-    text: str | None = None,
+    today: date,
+    statuses: list[FailedInspectionStatus] | None,
+    substatuses: list[FailedSubstatus] | None,
+    text: str | None,
 ) -> Select[Inspection] | None:
     if user.role == UserRole.MUNICIPAL_MANAGER:
         scope = {}
@@ -166,7 +172,9 @@ def _failed_query(
         scope = {"maintenance_company_id": user.maintenance_company_id}
     else:
         return None
-    return repository.failed_query(**scope, statuses=statuses, text=_clean(text))
+    return repository.failed_query(
+        today, **scope, statuses=statuses, substatuses=substatuses, text=_clean(text)
+    )
 
 
 def resolve_failed(
@@ -198,7 +206,7 @@ def resolve_failed(
     _tell_the_owner(db, inspection, now)
     db.commit()
     # Read again as the list shows it, with its re-inspection status.
-    resolved = repository.get_failed(db, inspection_id)
+    resolved = repository.get_failed(db, inspection_id, now.date())
     if resolved is None:
         raise FailedNotFound
     return resolved

@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner, User, UserRole
@@ -236,7 +237,11 @@ def test_fields_of_a_row(client: TestClient, failures: Failures):
         "correction_notes": None,
         "resolved_at": None,
         "reinspection_status": None,
+        "reinspection_result": None,
+        # Its deadline is still ahead or already behind, depending on the day the test runs.
+        "substatus": pending["substatus"],
     }
+    assert pending["substatus"] in {"awaiting_correction", "correction_overdue"}
     assert resolved["correction_notes"] == "Encravamento substituído."
     assert resolved["resolved_at"] == "2026-10-10T09:30:00"
 
@@ -564,3 +569,191 @@ def test_the_hourly_job_sends_the_email_once(db: Session, failures: Failures):
     assert mail.to == "owner@ex.pt"
     assert mail.subject == "Correção da inspeção reprovada confirmada"
     assert mail.body.startswith("Exmo.(a) Senhor(a),")
+
+
+# Where each failed inspection stands and its re-inspection (ELEV-65): the municipal manager
+# sees what needs attention. As of a given day, so the deadlines do not depend on the clock.
+
+
+def manager_user(db: Session) -> User:
+    return db.scalar(select(User).where(User.external_id == "manager"))
+
+
+def substatuses(db: Session, today: date, **filters) -> dict[int, str]:
+    from api.inspections import service
+
+    items, _ = service.list_failed(db, manager_user(db), today, **filters)
+    return {i.id: i.substatus for i in items}
+
+
+def reinspect(db: Session, failed: Inspection, number: str, **fields) -> InspectionRequest:
+    """A re-inspection of the failed inspection, awaiting scheduling unless fields say so."""
+    original = failed.request
+    request = InspectionRequest(
+        process_number=number,
+        elevator_id=original.elevator_id,
+        inspection_company_id=original.inspection_company_id,
+        original_inspection_id=failed.id,
+        type=RequestType.REINSPECTION,
+        equipment_type=EquipmentType.ELEVATOR,
+        status=fields.pop("status", RequestStatus.AWAITING_SCHEDULING),
+        submitted_at=fields.pop("submitted_at", datetime(2026, 12, 1)),
+    )
+    db.add(request)
+    db.flush()
+    return request
+
+
+def complete(db: Session, request: InspectionRequest, result: InspectionResult) -> None:
+    request.status = RequestStatus.COMPLETED
+    db.add(
+        Inspection(
+            request_id=request.id,
+            performed_date=date(2026, 12, 2),
+            result=result,
+            report_file="r.pdf",
+            **(
+                {"valid_until": date(2028, 12, 2)}
+                if result == InspectionResult.APPROVED
+                else {
+                    "correction_deadline": date(2027, 1, 1),
+                    "nonconformities": "Ainda sem alarme.",
+                    "failed_status": FailedInspectionStatus.ACTION_REQUIRED,
+                }
+            ),
+        )
+    )
+    db.flush()
+
+
+def reinspection_of(db: Session, failed: Inspection) -> InspectionRequest:
+    return db.scalar(
+        select(InspectionRequest).where(InspectionRequest.original_inspection_id == failed.id)
+    )
+
+
+def correct(db: Session, failed: Inspection) -> None:
+    failed.failed_status = FailedInspectionStatus.RESOLVED
+    failed.correction_notes = "Reparado."
+    failed.resolved_at = datetime(2026, 12, 3, 9, 0)
+    db.flush()
+
+
+def test_not_corrected_waits_until_the_deadline(db: Session, failures: Failures):
+    # a_pending's deadline is 2026-12-27: on the day itself it is still in time.
+    assert substatuses(db, date(2026, 12, 7))[failures.a_pending.id] == "awaiting_correction"
+    assert substatuses(db, date(2026, 12, 27))[failures.a_pending.id] == "awaiting_correction"
+    assert substatuses(db, date(2026, 12, 28))[failures.a_pending.id] == "correction_overdue"
+
+
+def test_a_reinspection_held_for_the_correction_still_awaits_it(db: Session, failures: Failures):
+    reinspect(db, failures.a_pending, "2026/0400")
+
+    assert substatuses(db, date(2026, 12, 7))[failures.a_pending.id] == "awaiting_correction"
+
+
+def test_corrected_waits_for_the_owner_to_request_the_reinspection(db: Session, failures: Failures):
+    correct(db, failures.a_pending)
+
+    assert (
+        substatuses(db, date(2026, 12, 7))[failures.a_pending.id] == "awaiting_reinspection_request"
+    )
+    assert (
+        substatuses(db, date(2026, 12, 28))[failures.a_pending.id] == "reinspection_request_overdue"
+    )
+
+
+def test_a_requested_or_scheduled_reinspection_is_in_progress(db: Session, failures: Failures):
+    # a_resolved's re-inspection awaits scheduling; once scheduled it is still in progress.
+    assert substatuses(db, date(2026, 12, 7))[failures.a_resolved.id] == "reinspection_in_progress"
+    reinspection_of(db, failures.a_resolved).status = RequestStatus.SCHEDULED
+    db.flush()
+
+    assert substatuses(db, date(2026, 12, 7))[failures.a_resolved.id] == "reinspection_in_progress"
+
+
+@pytest.mark.parametrize(
+    ("result", "expected"),
+    [
+        (InspectionResult.APPROVED, "reinspection_approved"),
+        (InspectionResult.FAILED, "reinspection_failed"),
+    ],
+    ids=["approved", "failed"],
+)
+def test_the_reinspection_result_decides(
+    db: Session, failures: Failures, result: InspectionResult, expected: str
+):
+    correct(db, failures.a_pending)
+    complete(db, reinspect(db, failures.a_pending, "2026/0400"), result)
+
+    # Even after the deadline: the re-inspection was done.
+    assert substatuses(db, date(2027, 2, 1))[failures.a_pending.id] == expected
+
+
+def test_the_newest_reinspection_counts(db: Session, failures: Failures):
+    correct(db, failures.a_pending)
+    complete(
+        db,
+        reinspect(db, failures.a_pending, "2026/0400", submitted_at=datetime(2026, 12, 1)),
+        InspectionResult.FAILED,
+    )
+    reinspect(db, failures.a_pending, "2026/0410", submitted_at=datetime(2026, 12, 5))
+
+    assert substatuses(db, date(2026, 12, 7))[failures.a_pending.id] == "reinspection_in_progress"
+
+
+def test_filter_by_substatus(db: Session, failures: Failures):
+    today = date(2026, 12, 7)
+
+    assert list(substatuses(db, today, substatuses=["correction_overdue"])) == [
+        failures.b_pending.id
+    ]
+    both = substatuses(db, today, substatuses=["awaiting_correction", "reinspection_in_progress"])
+    assert set(both) == {failures.a_pending.id, failures.a_resolved.id}
+
+
+def test_the_list_shows_the_substatus_and_the_reinspection_result(
+    client: TestClient, db: Session, failures: Failures
+):
+    complete(db, reinspection_of(db, failures.a_resolved), InspectionResult.APPROVED)
+
+    rows = {row["id"]: row for row in client.get(URL, headers=MANAGER).json()["items"]}
+
+    assert rows[failures.a_resolved.id]["reinspection_status"] == "completed"
+    assert rows[failures.a_resolved.id]["reinspection_result"] == "approved"
+    assert rows[failures.a_resolved.id]["substatus"] == "reinspection_approved"
+    # b_pending's deadline (2026-11-02) has passed whatever day the test runs.
+    assert rows[failures.b_pending.id]["substatus"] == "correction_overdue"
+
+
+def test_the_api_filters_by_substatus(client: TestClient, failures: Failures):
+    response = client.get(URL, params={"substatus": ["correction_overdue"]}, headers=MANAGER)
+
+    assert response.status_code == 200
+    assert ids(response) == [failures.b_pending.id]
+    assert response.json()["total"] == 1
+
+
+def test_the_maintenance_filter_by_substatus_keeps_its_scope(
+    client: TestClient, failures: Failures
+):
+    response = client.get(URL, params={"substatus": "correction_overdue"}, headers=MAINTENANCE_A)
+
+    assert ids(response) == []
+
+
+def test_an_unknown_substatus_is_refused(client: TestClient, failures: Failures):
+    response = client.get(URL, params={"substatus": "maybe"}, headers=MANAGER)
+
+    assert response.status_code == 422
+
+
+def test_the_confirmed_correction_comes_back_with_its_substatus(
+    client: TestClient, failures: Failures
+):
+    response = resolve(client, failures.a_pending, "Reparado.")
+
+    assert response.json()["substatus"] in {
+        "awaiting_reinspection_request",
+        "reinspection_request_overdue",
+    }
