@@ -7,6 +7,7 @@ import { Empty } from '@/shared/ui/Empty';
 import { Icon } from '@/shared/ui/Icon';
 import { Panel } from '@/shared/ui/Panel';
 import { usePrototype } from '@/app/state';
+import { RequestMarks } from '@/features/inspections/RequestMarks';
 
 /**
  * Pedidos de inspeção mais recentes no painel da empresa de manutenção e do gestor (ELEV-55):
@@ -48,6 +49,7 @@ export function RecentRequests({ page }: { page: string }) {
             <td>{r.scope}</td>
             <td>
               <Badge>{r.status}</Badge>
+              <RequestMarks request={r} />
             </td>
             <td>
               {formatDate(r.scheduled)}

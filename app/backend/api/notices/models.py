@@ -13,6 +13,10 @@ class NoticeType(StrEnum):
     MISSING_REGISTRATION = "missing_registration"  # Alert to the owner of an unregistered permit
     # Automatic: the maintenance company confirmed it corrected a failed inspection (ELEV-62).
     CORRECTION_CONFIRMED = "correction_confirmed"
+    # Automatic, the day after the owner's deadline to request the re-inspection (ELEV-76): to
+    # the maintenance company, the correction is late; to the owner, the deadline has ended.
+    CORRECTION_OVERDUE = "correction_overdue"
+    REINSPECTION_DEADLINE = "reinspection_deadline"
 
 
 class EmailStatus(StrEnum):
@@ -39,6 +43,18 @@ class Notice(Base):
             unique=True,
             postgresql_where="type = 'inspection_due'",
         ),
+        # One deadline follow-up of each type per failed inspection (its deadline): what keeps
+        # the daily job from repeating it (ELEV-76).
+        Index(
+            "notices_deadline_follow_up_once",
+            "type",
+            "elevator_id",
+            "due_date",
+            unique=True,
+            # The notices with a deadline and no threshold: the follow-ups (see the migration
+            # f6a1b2c3d4e5); the reminders of inspection_due always have a threshold.
+            postgresql_where="due_date IS NOT NULL AND days_before IS NULL",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -50,8 +66,9 @@ class Notice(Base):
     # Null when the notice is automatic.
     sent_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
-    # Only when type = inspection_due: the deadline the reminder is about, and how many days
-    # before it the reminder is for (60 or 30).
+    # The deadline the notice is about: of the inspection (inspection_due) or of the failed
+    # inspection (correction_overdue, reinspection_deadline). days_before only for inspection_due
+    # (60 or 30).
     due_date: Mapped[date | None]
     days_before: Mapped[int | None] = mapped_column(SmallInteger)
 

@@ -31,6 +31,9 @@ export interface ApiAssignedRequest {
 export interface ApiTrackedRequest extends ApiAssignedRequest {
   elevator: ApiAssignedRequest['elevator'] & { id: number };
   inspection_company: { name: string; phone: string | null; email: string | null };
+  // Reinspeção pedida antes da correção, ou depois do prazo (ELEV-76).
+  correction_pending: boolean;
+  past_deadline: boolean;
 }
 
 export const requestStatusLabels: Record<ApiAssignedRequest['status'], string> = {
@@ -255,5 +258,7 @@ export function toTrackedRequest(r: ApiTrackedRequest): Request {
     ...toRequest(r),
     inspectionCompany: r.inspection_company.name,
     elevatorKey: r.elevator.id,
+    correctionPending: r.correction_pending ?? false,
+    pastDeadline: r.past_deadline ?? false,
   };
 }

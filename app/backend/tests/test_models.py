@@ -252,3 +252,35 @@ def test_one_reminder_per_elevator_deadline_and_threshold(db):
     db.add(reminder(due_date=date(2027, 3, 12), days_before=60))
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def test_one_deadline_follow_up_of_each_type_per_failed_inspection(db):
+    """ELEV-76: the day after the deadline, the maintenance company and the owner are told once.
+    The partial unique index refuses a repeated follow-up of the same type and deadline."""
+    from datetime import date
+
+    from sqlalchemy.exc import IntegrityError
+
+    from api.notices.models import Notice, NoticeType
+    from tests.test_inspection_reminders import add_elevator
+
+    elevator = add_elevator(db, "01.05.0002")
+
+    def follow_up(type_: NoticeType, due: date) -> Notice:
+        return Notice(
+            type=type_, elevator_id=elevator.id, due_date=due, subject="s", body="b", recipients="r"
+        )
+
+    db.add_all(
+        [
+            follow_up(NoticeType.CORRECTION_OVERDUE, date(2026, 12, 27)),
+            follow_up(NoticeType.REINSPECTION_DEADLINE, date(2026, 12, 27)),
+            # Another failed inspection of the same elevator, with another deadline.
+            follow_up(NoticeType.CORRECTION_OVERDUE, date(2027, 6, 1)),
+        ]
+    )
+    db.flush()
+
+    db.add(follow_up(NoticeType.REINSPECTION_DEADLINE, date(2026, 12, 27)))
+    with pytest.raises(IntegrityError):
+        db.flush()

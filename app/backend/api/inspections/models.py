@@ -72,6 +72,30 @@ class InspectionRequest(Base):
     inspection: Mapped[Inspection | None] = relationship(
         foreign_keys="Inspection.request_id", viewonly=True
     )
+    # The failed inspection this re-inspection is about, if any (ELEV-76).
+    original_inspection: Mapped[Inspection | None] = relationship(
+        foreign_keys=[original_inspection_id], viewonly=True
+    )
+
+    @property
+    def correction_pending(self) -> bool:
+        """A re-inspection requested before the maintenance company confirmed the correction:
+        held from the inspection company until it does (ELEV-76)."""
+        original = self.original_inspection
+        return (
+            original is not None
+            and original.failed_status == FailedInspectionStatus.ACTION_REQUIRED
+        )
+
+    @property
+    def past_deadline(self) -> bool:
+        """A re-inspection the owner requested (in MyDoc) after the deadline to request it."""
+        original = self.original_inspection
+        return (
+            original is not None
+            and original.correction_deadline is not None
+            and self.submitted_at.date() > original.correction_deadline
+        )
 
 
 class Inspection(Base):

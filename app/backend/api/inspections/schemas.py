@@ -77,6 +77,10 @@ class RequestStatusOut(RequestOut):
 
     elevator: TrackedElevator
     inspection_company: CompanyContact
+    # A re-inspection requested before the correction was confirmed, and one requested after
+    # the owner's deadline (ELEV-76). Not shown to the inspection company.
+    correction_pending: bool
+    past_deadline: bool
 
 
 class RequestCountsOut(BaseModel):

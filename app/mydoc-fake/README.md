@@ -71,7 +71,7 @@ Useful references from the seed for new requests:
 | Registo | What happens in Elevate |
 | --- | --- |
 | `01.05.0079`, `0112`, `0263`, `0285` | Enter normally (with a warning if the same type is already open) |
-| `01.05.0285` | Also has a failed inspection still to be corrected (2026/0385): a `reinspection` is linked to it |
+| `01.05.0285` | Also has a failed inspection still to be corrected (2026/0385): a `reinspection` is linked to it and stays hidden from the inspection company until the maintenance company confirms the correction (ELEV-76) |
 | `01.05.0203`, `0247` | Already have an open periodic request: a new periodic one enters with a warning |
 | `01.05.0231` | Failed inspection with an open re-inspection (2026/0362): a new `reinspection` is not created |
 | `01.05.0154` | Has a scheduled periodic inspection |

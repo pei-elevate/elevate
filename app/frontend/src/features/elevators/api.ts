@@ -164,7 +164,12 @@ export interface ApiElevatorInspection {
 /** Aviso enviado sobre um elevador (`ElevatorNoticeOut`). */
 export interface ApiElevatorNotice {
   id: number;
-  type: 'inspection_due' | 'inspection_required' | 'correction_confirmed';
+  type:
+    | 'inspection_due'
+    | 'inspection_required'
+    | 'correction_confirmed'
+    | 'correction_overdue'
+    | 'reinspection_deadline';
   subject: string;
   body: string;
   recipients: string;
@@ -197,6 +202,9 @@ export const noticeTypeLabels: Record<ApiElevatorNotice['type'], ElevatorNotice[
   inspection_required: 'Manual',
   // A manutenção confirmou a correção de uma reprovada (ELEV-62).
   correction_confirmed: 'Automático',
+  // O prazo para corrigir e o prazo para pedir a reinspeção terminaram (ELEV-76).
+  correction_overdue: 'Automático',
+  reinspection_deadline: 'Automático',
 };
 
 /** Uma página dos elevadores do perfil, com a pesquisa, os filtros e a ordenação dados. */
