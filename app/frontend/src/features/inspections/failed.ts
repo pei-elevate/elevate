@@ -23,7 +23,30 @@ export interface ApiFailedInspection {
   correction_notes: string | null;
   resolved_at: string | null;
   reinspection_status: ApiAssignedRequest['status'] | null;
+  reinspection_result: 'approved' | 'failed' | null;
+  substatus: ApiFailedSubstatus;
 }
+
+/** Onde está cada reprovada (ELEV-65), calculada no servidor pela correção e pela reinspeção. */
+export type ApiFailedSubstatus =
+  | 'awaiting_correction'
+  | 'correction_overdue'
+  | 'awaiting_reinspection_request'
+  | 'reinspection_request_overdue'
+  | 'reinspection_in_progress'
+  | 'reinspection_approved'
+  | 'reinspection_failed';
+
+/** O texto de cada situação, pela ordem em que o processo avança. */
+export const substatusLabels: Record<ApiFailedSubstatus, string> = {
+  awaiting_correction: 'Aguarda correção',
+  correction_overdue: 'Correção em atraso',
+  awaiting_reinspection_request: 'Reinspeção por pedir',
+  reinspection_request_overdue: 'Reinspeção por pedir, fora do prazo',
+  reinspection_in_progress: 'Reinspeção em curso',
+  reinspection_approved: 'Reinspeção aprovada',
+  reinspection_failed: 'Reinspeção reprovada',
+};
 
 /** Uma reprovada como a página a mostra, com os textos em português. */
 export interface FailedInspection {
@@ -42,8 +65,13 @@ export interface FailedInspection {
   resolved: boolean;
   correctionNotes: string | null;
   resolvedAt: string | null;
-  /** Estado do pedido de reinspeção («Por agendar»…), ou null se ainda não foi pedida. */
+  /**
+   * Estado do pedido de reinspeção («Por agendar»…), ou o resultado depois de feita
+   * («Aprovada», «Reprovada»); null se ainda não foi pedida.
+   */
   reinspection: string | null;
+  /** Onde está a reprovada («Correção em atraso»…), para o gestor ver o que pede atenção. */
+  substatus: string;
 }
 
 /** Valores do separador «Correções» e o filtro que cada um envia ao servidor. */
@@ -51,6 +79,8 @@ export const failedStatusFilters = {
   'Não corrigidas': 'action_required',
   Corrigidas: 'resolved',
 } as const;
+
+const resultLabels = { approved: 'Aprovada', failed: 'Reprovada' } as const;
 
 export function toFailedInspection(f: ApiFailedInspection): FailedInspection {
   return {
@@ -67,7 +97,12 @@ export function toFailedInspection(f: ApiFailedInspection): FailedInspection {
     resolved: f.failed_status === 'resolved',
     correctionNotes: f.correction_notes,
     resolvedAt: f.resolved_at,
-    reinspection: f.reinspection_status ? requestStatusLabels[f.reinspection_status] : null,
+    reinspection: f.reinspection_result
+      ? resultLabels[f.reinspection_result]
+      : f.reinspection_status
+        ? requestStatusLabels[f.reinspection_status]
+        : null,
+    substatus: substatusLabels[f.substatus],
   };
 }
 

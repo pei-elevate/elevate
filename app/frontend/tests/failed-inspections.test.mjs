@@ -55,6 +55,8 @@ function failed(fields = {}) {
     correction_notes: null,
     resolved_at: null,
     reinspection_status: null,
+    reinspection_result: null,
+    substatus: 'awaiting_correction',
     ...fields,
   };
 }
@@ -76,6 +78,7 @@ const resolved = failed({
   correction_notes: 'Encravamento substituído.',
   resolved_at: '2026-10-05T15:00:00',
   reinspection_status: 'awaiting_scheduling',
+  substatus: 'reinspection_in_progress',
 });
 
 const rows = [failed(), resolved];
@@ -102,7 +105,10 @@ function stubApi(answer = () => rows, resolve = (body) => ({ ...failed(), ...res
       const value = answer(searchParams);
       if (typeof value === 'number') return json(value, {});
       const status = searchParams.get('failed_status');
-      const items = value.filter((r) => !status || r.failed_status === status);
+      const substatus = searchParams.get('substatus');
+      const items = value.filter(
+        (r) => (!status || r.failed_status === status) && (!substatus || r.substatus === substatus),
+      );
       return json(200, { items, total: items.length, page: 1, size: 10 });
     }
     if (/\/report$/.test(pathname))
@@ -452,4 +458,87 @@ test('com a reinspeção já pedida, a janela diz que o proprietário só é avi
   const text = dialog().textContent;
   assert.match(text, /O proprietário será avisado de que a correção foi feita\./);
   assert.doesNotMatch(text, /por email/);
+});
+
+// Onde está cada reprovada e a sua reinspeção (ELEV-65): o gestor vê o que pede atenção.
+
+const situations = () =>
+  tableRows().map((tr) => tr.children[headers().indexOf('Situação')].textContent);
+
+test('o gestor vê a situação de cada reprovada', async () => {
+  stubApi(() => [
+    failed({ id: 3, substatus: 'correction_overdue' }),
+    failed({ id: 4, substatus: 'awaiting_correction' }),
+    failed({ id: 5, substatus: 'awaiting_reinspection_request', failed_status: 'resolved' }),
+    failed({ id: 6, substatus: 'reinspection_request_overdue', failed_status: 'resolved' }),
+    failed({ id: 7, substatus: 'reinspection_in_progress', failed_status: 'resolved' }),
+    failed({ id: 8, substatus: 'reinspection_approved', failed_status: 'resolved' }),
+    failed({ id: 9, substatus: 'reinspection_failed', failed_status: 'resolved' }),
+  ]);
+  await mount('gestor');
+
+  assert.deepEqual(situations(), [
+    'Correção em atraso',
+    'Aguarda correção',
+    'Reinspeção por pedir',
+    'Reinspeção por pedir, fora do prazo',
+    'Reinspeção em curso',
+    'Reinspeção aprovada',
+    'Reinspeção reprovada',
+  ]);
+  const tones = tableRows().map(
+    (tr) => tr.children[headers().indexOf('Situação')].querySelector('.badge').classList[1],
+  );
+  assert.deepEqual(tones, ['red', 'yellow', 'yellow', 'red', 'blue', 'green', 'red']);
+});
+
+test('a manutenção não tem a coluna nem o filtro da situação', async () => {
+  stubApi();
+  await mount('manutencao');
+
+  assert.ok(!headers().includes('Situação'));
+  assert.equal(document.querySelector('main select'), null);
+});
+
+test('depois de feita, a reinspeção mostra o resultado em vez de Concluído', async () => {
+  stubApi(() => [
+    failed({
+      reinspection_status: 'completed',
+      reinspection_result: 'failed',
+      failed_status: 'resolved',
+      substatus: 'reinspection_failed',
+    }),
+    { ...resolved, reinspection_status: 'completed', reinspection_result: 'approved' },
+  ]);
+  await mount('gestor');
+
+  const reinspection = tableRows().map(
+    (tr) => tr.children[headers().indexOf('Reinspeção')].textContent,
+  );
+  assert.deepEqual(reinspection, ['Reprovada', 'Aprovada']);
+});
+
+test('o gestor filtra no servidor pela situação, e o filtro fica no URL', async () => {
+  const fetch = stubApi(() => [failed({ id: 3, substatus: 'correction_overdue' }), resolved]);
+  const router = await mount('gestor');
+
+  const select = document.querySelector('main select');
+  assert.equal(select.closest('label').textContent.startsWith('Situação'), true);
+  await act(async () => {
+    select.value = 'correction_overdue';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
+
+  assert.equal(failedCalls(fetch).at(-1)[0].searchParams.get('substatus'), 'correction_overdue');
+  assert.deepEqual(situations(), ['Correção em atraso']);
+  assert.match(router.state.location.search, /substatus=correction_overdue/);
+});
+
+test('uma situação inventada no URL é ignorada', async () => {
+  const fetch = stubApi();
+  await mount('gestor', '/reprovadas?substatus=maybe');
+
+  assert.equal(failedCalls(fetch)[0][0].searchParams.get('substatus'), null);
+  assert.equal(tableRows().length, 2);
 });

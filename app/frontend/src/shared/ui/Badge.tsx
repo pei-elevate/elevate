@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react';
 
 export function badgeTone(label: string) {
-  return ['Válida', 'Aprovada', 'Resolvida', 'Corrigida', 'Registado'].includes(label)
+  return [
+    'Válida',
+    'Aprovada',
+    'Resolvida',
+    'Corrigida',
+    'Registado',
+    'Reinspeção aprovada',
+  ].includes(label)
     ? 'green'
     : [
           'Em atraso',
@@ -10,6 +17,9 @@ export function badgeTone(label: string) {
           'Rejeitado',
           'Não registado',
           'Fora do prazo',
+          'Correção em atraso',
+          'Reinspeção por pedir, fora do prazo',
+          'Reinspeção reprovada',
         ].includes(label)
       ? 'red'
       : [
@@ -19,9 +29,11 @@ export function badgeTone(label: string) {
             'Aberta',
             'Por agendar',
             'Correção por confirmar',
+            'Aguarda correção',
+            'Reinspeção por pedir',
           ].includes(label)
         ? 'yellow'
-        : ['Agendado', 'Aviso', 'Reclamação'].includes(label)
+        : ['Agendado', 'Aviso', 'Reclamação', 'Reinspeção em curso'].includes(label)
           ? 'blue'
           : 'neutral';
 }

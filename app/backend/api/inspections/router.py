@@ -13,7 +13,12 @@ from api.auth import require_role
 from api.config import settings
 from api.database import get_db
 from api.inspections import reports, service
-from api.inspections.models import FailedInspectionStatus, InspectionRequest, RequestStatus
+from api.inspections.models import (
+    FailedInspectionStatus,
+    FailedSubstatus,
+    InspectionRequest,
+    RequestStatus,
+)
 from api.inspections.schemas import (
     LOCAL_TIME,
     AssignedRequestOut,
@@ -54,6 +59,7 @@ FailedViewer = Annotated[
 ]
 MaintenanceUser = Annotated[User, Depends(require_role(UserRole.MAINTENANCE))]
 FailedStatuses = Annotated[list[FailedInspectionStatus] | None, Query(alias="failed_status")]
+Substatuses = Annotated[list[FailedSubstatus] | None, Query(alias="substatus")]
 Statuses = Annotated[list[RequestStatus] | None, Query(alias="status")]
 Paging = Annotated[PageParams, Depends(page_params)]
 Sorting = Annotated[
@@ -183,12 +189,17 @@ def list_failed(
     user: FailedViewer,
     paging: Paging,
     failed_status: FailedStatuses = None,
+    substatus: Substatuses = None,
     q: Text = None,
 ) -> Page[FailedInspectionOut]:
-    """Failed inspections and whether they were corrected (Manage Failed Inspection): the
-    maintenance company's elevators, or all of them for the municipal manager, one page at a
-    time. The ones awaiting correction come first, by deadline."""
-    items, total = service.list_failed(db, user, failed_status, q, paging)
+    """Failed inspections, whether they were corrected and where their re-inspection stands
+    (Manage Failed Inspection, Check Failed Inspections and Re-inspections): the maintenance
+    company's elevators, or all of them for the municipal manager, one page at a time. The
+    ones awaiting correction come first, by deadline."""
+    today = datetime.now(LOCAL_TIME).date()
+    items, total = service.list_failed(
+        db, user, today, failed_status, q, paging, substatuses=substatus
+    )
     return Page[FailedInspectionOut](
         items=[FailedInspectionOut.of(i) for i in items],
         total=total,
