@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # set per municipality. The maintenance company has to correct the elevator by then.
     reinspection_request_days: int = Field(default=30, ge=1)
 
+    # Missing-registration alerts (ELEV-66). A manual alert is allowed every X days after the
+    # last one; the daily job sends one automatic first alert N days after the permit date.
+    missing_registration_alert_interval_days: int = Field(default=15, ge=1)
+    missing_registration_first_alert_days: int = Field(default=30, ge=0)
+
     @property
     def database_url(self) -> URL:
         # URL.create encodes the password, so any character is allowed.

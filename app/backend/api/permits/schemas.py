@@ -21,6 +21,8 @@ class PermitOut(PermitSummary):
     missing: int
     status: PermitStatus
     last_alert_at: datetime | None
+    # The first date a manual alert may be sent again, or None if never alerted.
+    alert_allowed_from: date | None
 
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]

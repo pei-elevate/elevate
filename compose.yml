@@ -37,6 +37,8 @@ services:
       INSPECTION_REMINDER_CRON: ${INSPECTION_REMINDER_CRON:-0 9 * * *}
       # Days the owner has to request the re-inspection after a failed inspection (Aveiro: 30).
       REINSPECTION_REQUEST_DAYS: ${REINSPECTION_REQUEST_DAYS:-30}
+      MISSING_REGISTRATION_ALERT_INTERVAL_DAYS: ${MISSING_REGISTRATION_ALERT_INTERVAL_DAYS:-15}
+      MISSING_REGISTRATION_FIRST_ALERT_DAYS: ${MISSING_REGISTRATION_FIRST_ALERT_DAYS:-30}
     volumes:
       - ./app/backend:/app
       - /app/.venv
