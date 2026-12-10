@@ -40,6 +40,10 @@ An area may split a layer when it serves two concerns. `elevators/` has `router.
 - The emails go through `EmailSender` (`mail.py`). `smtp.py` is the production one; the tests use a fake that keeps the messages.
 - `scheduler.py` runs the jobs with APScheduler inside the backend, started and stopped by the FastAPI lifespan. It keeps no state: what was already sent is read from the tables, so a restart costs at most a day of delay. `python -m api.reminders [date]` runs the same job by hand.
 
+## Missing registration alerts
+
+The municipal manager alerts the owner of a permit whose elevators are still missing registration (ELEV-66). The alert is recorded as a `missing_registration` notice, which the manager sees as the permit's last alert, and reaches the owner by email. The manual endpoint is `POST /api/permits/{id}/alerts`, allowed every `MISSING_REGISTRATION_ALERT_INTERVAL_DAYS` (15) after the last alert. The daily job (`run_daily`) sends one automatic first alert `MISSING_REGISTRATION_FIRST_ALERT_DAYS` (30) days after the permit date, only if the permit was never alerted. The manual alert's email is pending and sent by the hourly retry job; the automatic one is sent in the same daily run.
+
 ## Frontend
 
 The layout of `app/frontend/src/`, its routes and its import rules are in the [frontend README](../../app/frontend/README.md#where-things-go).

@@ -53,7 +53,7 @@ The frontend and the backend reload when you save a file. The backend applies th
 
 ### Reminders of the inspection deadline
 
-The backend runs a job every day at 09:00 (Lisbon, `INSPECTION_REMINDER_CRON`) that reminds the owner by email, and in the app, 60 and 30 days before the deadline of an elevator's last approved inspection. An hourly job tries again the emails that failed, for 3 days. The emails go to Mailpit, at http://localhost:8025. To run the job by hand, for example for the demo, optionally as if it were another day:
+The backend runs a job every day at 09:00 (Lisbon, `INSPECTION_REMINDER_CRON`) that reminds the owner by email, and in the app, 60 and 30 days before the deadline of an elevator's last approved inspection. The same daily job also sends the first (and only automatic) alert for permits with elevators still unregistered, `MISSING_REGISTRATION_FIRST_ALERT_DAYS` (30) days after the permit date. An hourly job tries again the emails that failed, for 3 days. The emails go to Mailpit, at http://localhost:8025. To run the job by hand, for example for the demo, optionally as if it were another day:
 
 ```sh
 docker compose exec backend python -m api.reminders 2026-11-28
