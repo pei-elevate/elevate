@@ -77,7 +77,7 @@ Enum complaint_status {
 
 Table users {
   id int [pk, increment]
-  external_id varchar [unique, not null, note: 'Id do utilizador no Authentik']
+  external_id varchar [unique, not null, note: 'Id do utilizador no Keycloak']
   name varchar [not null]
   email varchar [unique, not null]
   role user_role [not null]

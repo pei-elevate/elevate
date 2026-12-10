@@ -11,7 +11,7 @@ The architecture diagrams live in the team's Google Drive, in the "Arquitetura" 
 | Backend | FastAPI | `app/backend/` |
 | Database | PostgreSQL | Schema managed by Alembic migrations |
 | File storage | SeaweedFS | Registration documents and inspection reports, through the S3 API only; the MVP keeps the reports in a Docker volume ([see below](#file-storage)) |
-| Authentication | Keycloak ([why](Keycloak.md)) | Accounts and roles over standard OIDC; owners will log in with Autenticação.gov through it |
+| Authentication | Keycloak ([why](Keycloak.md)) | Accounts and roles over standard OIDC; owners will log in with Autenticação.gov ([plan](AutenticacaoGov.md)) and CMA staff with Microsoft Entra ID ([plan](EntraId.md)) |
 | Email | SMTP | The CMA relay in production; Mailpit (http://localhost:8025) in development, set with `SMTP_*` in `.env` |
 | CMA records | MyDoc (AIRC), external | Source of inspection requests, behind an adapter in `api/mydoc/` |
 | Fake MyDoc | FastAPI, `app/mydoc-fake/` | Stands in for MyDoc until the AIRC credential exists; see below |

@@ -30,7 +30,7 @@ cp .env.example .env   # then replace the passwords with random values
 docker compose up -d --build
 ```
 
-Then load the sample data (the users, elevators and permits the frontend uses). Until Authentik is connected, the backend identifies the caller by the seed users, so without this every request returns 401:
+Then load the sample data (the users, elevators and permits the frontend uses). Until Keycloak is connected, the backend identifies the caller by the seed users, so without this every request returns 401:
 
 ```sh
 docker compose exec backend python -m api.seed
@@ -61,13 +61,13 @@ docker compose exec backend python -m api.reminders 2026-11-28
 
 After `python -m api.seed`, that date creates the 30-day reminder of 01.05.0079. Set `SCHEDULER_ENABLED=false` to turn the jobs off.
 
-Authentik is not started by default. To start it as well:
+Keycloak is not started by default. To start it as well:
 
 ```sh
 docker compose --profile auth up -d
 ```
 
-It runs at http://localhost:9000. The first time, create the admin account at http://localhost:9000/if/flow/initial-setup/.
+It runs at http://localhost:8080, and the admin console is at http://localhost:8080/admin (`admin`, and the `KEYCLOAK_ADMIN_PASSWORD` of `.env`). It keeps its data in the `keycloak-data` volume. The backend does not use it yet: until `api/auth.py` validates the OIDC token, requests still carry the `X-User-Id` header.
 
 To stop everything, `docker compose down`. Add `-v` to also delete the database.
 

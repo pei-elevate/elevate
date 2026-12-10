@@ -61,7 +61,7 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    external_id: Mapped[str] = mapped_column(String, unique=True)  # Id in Authentik
+    external_id: Mapped[str] = mapped_column(String, unique=True)  # Id in IdP (Keycloak)
     name: Mapped[str] = mapped_column(String)
     email: Mapped[str] = mapped_column(String, unique=True)
     role: Mapped[UserRole] = mapped_column(pg_enum(UserRole, "user_role"))

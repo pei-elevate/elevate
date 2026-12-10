@@ -10,4 +10,6 @@ We are thinking long-term about other municipalities using Elevate. Each municip
 
 - The backend still validates standard OIDC tokens, so only `get_current_user` in `app/backend/api/auth.py` changes when the identity provider is connected.
 - Owners will log in with Autenticação.gov through Keycloak.
-- The `authentik-*` services in `compose.yml`, the Authentik variables in `.env.example` and the remaining mentions of Authentik in the code and docs are replaced when Keycloak is set up, in its own task.
+- `compose.yml` runs Keycloak for development (profile `auth`, http://localhost:8080), with the
+  administrator account set in `.env`. Connecting it to the backend, so `get_current_user`
+  validates the OIDC token, is a separate task.
