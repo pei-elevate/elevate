@@ -1,8 +1,8 @@
 """Who is calling the API.
 
-Provisional until Authentik is connected: the user comes from the X-User-Id header, which
+Provisional until Keycloak is connected: the user comes from the X-User-Id header, which
 holds the external_id of a row in users (e.g. "seed-municipal-manager" from api.seed). Anyone
-can send any value, so this must not reach production. When Authentik arrives, only
+can send any value, so this must not reach production. When Keycloak arrives, only
 get_current_user changes: it validates the OIDC token and finds the user by its subject.
 """
 

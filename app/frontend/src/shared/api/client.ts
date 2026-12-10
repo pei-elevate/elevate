@@ -2,7 +2,7 @@ import type { Role } from '@/shared/auth/roles';
 
 /**
  * Utilizador de cada perfil nos dados de exemplo do backend (`api/seed.py`). Até haver
- * Authentik, o backend identifica quem pede pelo cabeçalho `X-User-Id`.
+ * Keycloak, o backend identifica quem pede pelo cabeçalho `X-User-Id`.
  */
 const seedUsers: Record<Role, string> = {
   proprietario: 'seed-owner',

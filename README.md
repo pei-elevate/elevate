@@ -30,7 +30,7 @@ cp .env.example .env   # then replace the passwords with random values
 docker compose up -d --build
 ```
 
-Then load the sample data (the users, elevators and permits the frontend uses). Until Authentik is connected, the backend identifies the caller by the seed users, so without this every request returns 401:
+Then load the sample data (the users, elevators and permits the frontend uses). Until Keycloak is connected, the backend identifies the caller by the seed users, so without this every request returns 401:
 
 ```sh
 docker compose exec backend python -m api.seed
@@ -53,7 +53,7 @@ The frontend and the backend reload when you save a file. The backend applies th
 
 ### Reminders of the inspection deadline
 
-The backend runs a job every day at 09:00 (Lisbon, `INSPECTION_REMINDER_CRON`) that reminds the owner by email, and in the app, 60 and 30 days before the deadline of an elevator's last approved inspection. An hourly job tries again the emails that failed, for 3 days. The emails go to Mailpit, at http://localhost:8025. To run the job by hand, for example for the demo, optionally as if it were another day:
+The backend runs a job every day at 09:00 (Lisbon, `INSPECTION_REMINDER_CRON`) that reminds the owner by email, and in the app, 60 and 30 days before the deadline of an elevator's last approved inspection. The same daily job also sends the first (and only automatic) alert for permits with elevators still unregistered, `MISSING_REGISTRATION_FIRST_ALERT_DAYS` (30) days after the permit date. An hourly job tries again the emails that failed, for 3 days. The emails go to Mailpit, at http://localhost:8025. To run the job by hand, for example for the demo, optionally as if it were another day:
 
 ```sh
 docker compose exec backend python -m api.reminders 2026-11-28
@@ -61,13 +61,13 @@ docker compose exec backend python -m api.reminders 2026-11-28
 
 After `python -m api.seed`, that date creates the 30-day reminder of 01.05.0079. Set `SCHEDULER_ENABLED=false` to turn the jobs off.
 
-Authentik is not started by default. To start it as well:
+Keycloak is not started by default. To start it as well:
 
 ```sh
 docker compose --profile auth up -d
 ```
 
-It runs at http://localhost:9000. The first time, create the admin account at http://localhost:9000/if/flow/initial-setup/.
+It runs at http://localhost:8080, and the admin console is at http://localhost:8080/admin (`admin`, and the `KEYCLOAK_ADMIN_PASSWORD` of `.env`). It keeps its data in the `keycloak-data` volume. The backend does not use it yet: until `api/auth.py` validates the OIDC token, requests still carry the `X-User-Id` header.
 
 To stop everything, `docker compose down`. Add `-v` to also delete the database.
 

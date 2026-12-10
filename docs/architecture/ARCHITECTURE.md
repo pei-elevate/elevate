@@ -11,7 +11,7 @@ The architecture diagrams live in the team's Google Drive, in the "Arquitetura" 
 | Backend | FastAPI | `app/backend/` |
 | Database | PostgreSQL | Schema managed by Alembic migrations |
 | File storage | SeaweedFS | Registration documents and inspection reports, through the S3 API only; the MVP keeps the reports in a Docker volume ([see below](#file-storage)) |
-| Authentication | Keycloak ([why](Keycloak.md)) | Accounts and roles over standard OIDC; owners will log in with Autenticação.gov through it |
+| Authentication | Keycloak ([why](Keycloak.md)) | Accounts and roles over standard OIDC; owners will log in with Autenticação.gov ([plan](AutenticacaoGov.md)) and CMA staff with Microsoft Entra ID ([plan](EntraId.md)) |
 | Email | SMTP | The CMA relay in production; Mailpit (http://localhost:8025) in development, set with `SMTP_*` in `.env` |
 | CMA records | MyDoc (AIRC), external | Source of inspection requests, behind an adapter in `api/mydoc/` |
 | Fake MyDoc | FastAPI, `app/mydoc-fake/` | Stands in for MyDoc until the AIRC credential exists; see below |
@@ -39,6 +39,10 @@ An area may split a layer when it serves two concerns. `elevators/` has `router.
 - `service.py` holds the logic: `create_reminders(db, today, now)` writes the notices and their pending `notice_emails`, and `send_pending_emails` sends them. `reminder_threshold` in `elevators/certificate.py` picks the reminder a date calls for.
 - The emails go through `EmailSender` (`mail.py`). `smtp.py` is the production one; the tests use a fake that keeps the messages.
 - `scheduler.py` runs the jobs with APScheduler inside the backend, started and stopped by the FastAPI lifespan. It keeps no state: what was already sent is read from the tables, so a restart costs at most a day of delay. `python -m api.reminders [date]` runs the same job by hand.
+
+## Missing registration alerts
+
+The municipal manager alerts the owner of a permit whose elevators are still missing registration (ELEV-66). The alert is recorded as a `missing_registration` notice, which the manager sees as the permit's last alert, and reaches the owner by email. The manual endpoint is `POST /api/permits/{id}/alerts`, allowed every `MISSING_REGISTRATION_ALERT_INTERVAL_DAYS` (15) after the last alert. The daily job (`run_daily`) sends one automatic first alert `MISSING_REGISTRATION_FIRST_ALERT_DAYS` (30) days after the permit date, only if the permit was never alerted. The manual alert's email is pending and sent by the hourly retry job; the automatic one is sent in the same daily run.
 
 ## Frontend
 

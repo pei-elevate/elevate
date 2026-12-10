@@ -6,10 +6,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import MaintenanceCompany, Owner, User, UserRole
+from api.config import settings
 from api.elevators.models import Elevator, RegistrationStatus
-from api.notices.models import Notice, NoticeType
+from api.inspections.schemas import LOCAL_TIME
+from api.notices.models import EmailStatus, Notice, NoticeEmail, NoticeType
+from api.permits import service
 from api.permits.models import Permit
 from api.permits.service import permit_counts
+
+NOW = datetime(2026, 10, 20, 15, 0)
 
 
 def add_user(db: Session, role: UserRole) -> dict[str, str]:
@@ -98,11 +103,18 @@ def add_linked_elevator(db: Session, permit: Permit, status: RegistrationStatus)
     return elevator
 
 
-def add_notice(db: Session, permit: Permit, type_: NoticeType, created_at: datetime) -> None:
+def add_notice(
+    db: Session,
+    permit: Permit,
+    type_: NoticeType,
+    created_at: datetime,
+    sent_by: int | None = None,
+) -> None:
     db.add(
         Notice(
             type=type_,
             permit_id=permit.id,
+            sent_by=sent_by,
             subject="Elevador sem registo",
             body="...",
             recipients="Condomínio Viseu 30 <a@ex.pt>",
@@ -291,3 +303,140 @@ def test_only_urban_planning_creates(client: TestClient, db: Session, role: User
 
 def test_creating_requires_a_user(client: TestClient):
     assert client.post("/api/permits", json=BODY).status_code == 401
+
+
+def _manager(db: Session) -> User:
+    add_user(db, UserRole.MUNICIPAL_MANAGER)
+    return db.query(User).filter_by(role=UserRole.MUNICIPAL_MANAGER).one()
+
+
+def test_manager_alerts_the_owner(client: TestClient, db: Session):
+    manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
+    permit = add_permit(db, "097/2026")
+    response = client.post(f"/api/permits/{permit.id}/alerts", headers=manager)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["last_alert_at"] is not None
+    assert body["alert_allowed_from"] == str(
+        date.fromisoformat(body["last_alert_at"][:10]) + timedelta(days=15)
+    )
+    notice = db.scalars(select(Notice)).one()
+    assert (notice.type, notice.permit_id, notice.elevator_id) == (
+        NoticeType.MISSING_REGISTRATION,
+        permit.id,
+        None,
+    )
+    assert notice.sent_by == db.query(User).filter_by(role=UserRole.MUNICIPAL_MANAGER).one().id
+    assert notice.recipients == "Condomínio Viseu 30 <a@ex.pt>"
+    email = db.scalars(select(NoticeEmail)).one()
+    assert (email.notice_id, email.to_address, email.status) == (
+        notice.id,
+        "a@ex.pt",
+        EmailStatus.PENDING,
+    )
+
+
+def test_only_the_manager_can_alert(client: TestClient, db: Session):
+    permit = add_permit(db, "097/2026")  # creates the urban planning user
+    for role in [UserRole.OWNER, UserRole.MAINTENANCE, UserRole.INSPECTION]:
+        assert (
+            client.post(f"/api/permits/{permit.id}/alerts", headers=add_user(db, role)).status_code
+            == 403
+        )
+    # Urban planning was already created by add_permit.
+    assert (
+        client.post(
+            f"/api/permits/{permit.id}/alerts", headers={"X-User-Id": UserRole.URBAN_PLANNING.value}
+        ).status_code
+        == 403
+    )
+
+
+def test_alerting_an_unknown_permit_is_404(client: TestClient, db: Session):
+    manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
+    assert client.post("/api/permits/999/alerts", headers=manager).status_code == 404
+
+
+def test_permit_without_missing_elevators_cannot_be_alerted(client: TestClient, db: Session):
+    manager = _manager(db)
+    pending = add_permit(db, "097/2026")
+    add_linked_elevator(db, pending, RegistrationStatus.PENDING_APPROVAL)
+    approved = add_permit(db, "098/2026")
+    add_linked_elevator(db, approved, RegistrationStatus.APPROVED)
+
+    with pytest.raises(service.NothingMissing):
+        service.alert_owner(db, manager, pending.id, NOW)
+    assert db.scalar(select(func.count()).select_from(Notice)) == 0
+    assert db.scalar(select(func.count()).select_from(NoticeEmail)) == 0
+    headers = {"X-User-Id": manager.external_id}
+    assert client.post(f"/api/permits/{pending.id}/alerts", headers=headers).status_code == 409
+
+
+def test_a_rejected_registration_still_counts_as_missing(db: Session):
+    manager = _manager(db)
+    permit = add_permit(db, "097/2026")
+    add_linked_elevator(db, permit, RegistrationStatus.REJECTED)
+    out = service.alert_owner(db, manager, permit.id, NOW)
+    assert (out.status, out.missing) == ("missing", 1)
+
+
+def test_second_alert_within_the_interval_is_refused(db: Session):
+    manager = _manager(db)
+    permit = add_permit(db, "097/2026")
+    service.alert_owner(db, manager, permit.id, NOW)
+    with pytest.raises(service.AlertTooSoon) as refused:
+        service.alert_owner(db, manager, permit.id, NOW + timedelta(days=14))
+    assert (refused.value.last, refused.value.allowed_from) == (
+        date(2026, 10, 20),
+        date(2026, 11, 4),
+    )
+    assert len(db.scalars(select(Notice)).all()) == 1
+
+
+def test_alert_allowed_again_on_the_last_day_plus_interval(db: Session):
+    manager = _manager(db)
+    permit = add_permit(db, "097/2026")
+    service.alert_owner(db, manager, permit.id, NOW)
+    out = service.alert_owner(db, manager, permit.id, datetime(2026, 11, 4, 8, 0))
+    assert out.alert_allowed_from == date(2026, 11, 19)
+
+
+def test_interval_counts_calendar_days_from_the_last_alert(db: Session):
+    manager = _manager(db)
+    permit = add_permit(db, "097/2026")
+    add_notice(db, permit, NoticeType.MISSING_REGISTRATION, datetime(2026, 10, 1, 23, 30))
+    out = service.alert_owner(db, manager, permit.id, datetime(2026, 10, 16, 0, 5))  # allowed
+    assert out.alert_allowed_from == date(2026, 10, 31)
+
+
+def test_too_soon_via_http_is_409_with_the_dates(client: TestClient, db: Session):
+    manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
+    permit = add_permit(db, "097/2026")
+    now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
+    today = now.date()
+    add_notice(db, permit, NoticeType.MISSING_REGISTRATION, now)
+    response = client.post(f"/api/permits/{permit.id}/alerts", headers=manager)
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        f"An alert was already sent on {today.isoformat()}; a new one is allowed from "
+        f"{(today + timedelta(days=15)).isoformat()}"
+    )
+
+
+def test_list_returns_alert_allowed_from(client: TestClient, db: Session):
+    manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
+    add_permit(db, "097/2026")
+    alerted = add_permit(db, "098/2026")
+    add_notice(db, alerted, NoticeType.MISSING_REGISTRATION, datetime(2026, 10, 5, 10, 0))
+    by_number = {p["permit_number"]: p for p in client.get("/api/permits", headers=manager).json()}
+    assert by_number["097/2026"]["alert_allowed_from"] is None
+    assert by_number["098/2026"]["alert_allowed_from"] == "2026-10-20"
+
+
+def test_interval_comes_from_the_settings(db: Session, monkeypatch):
+    monkeypatch.setattr(settings, "missing_registration_alert_interval_days", 7)
+    manager = _manager(db)
+    permit = add_permit(db, "097/2026")
+    service.alert_owner(db, manager, permit.id, NOW)
+    out = service.alert_owner(db, manager, permit.id, NOW + timedelta(days=7))
+    assert out.alert_allowed_from == date(2026, 11, 3)

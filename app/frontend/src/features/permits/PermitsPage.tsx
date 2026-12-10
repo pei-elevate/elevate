@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { alertError, alertPermitOwner } from '@/features/permits/api';
 import type { ApiPermit, PermitStatus } from '@/features/permits/api';
 import { elevatorCounts, permitStatusLabel } from '@/features/permits/rules';
 import { formatDate, localToday } from '@/shared/lib/dates';
@@ -57,6 +58,17 @@ export function PermitsPage() {
   const items = visiblePermits(s.permits ?? [], tab, urban);
   const pages = usePagination(items, { reset: tab });
 
+  // O email do alerta fica pendente no backend e sai no próximo envio automático.
+  async function sendAlert(id: number) {
+    try {
+      await alertPermitOwner(s.route.role, id);
+      s.notify('Alerta emitido. O proprietário recebe o email dentro de uma hora.');
+    } catch (error) {
+      s.notify(alertError(error));
+    }
+    s.reloadPermits();
+  }
+
   return (
     <>
       <Heading
@@ -96,7 +108,12 @@ export function PermitsPage() {
             ]}
           >
             {pages.items.map((p) => {
-              const alerted = s.alerted[p.id] ?? p.last_alert_at?.slice(0, 10);
+              const alerted = p.last_alert_at?.slice(0, 10);
+              // Ainda dentro do intervalo: não se reemite antes de `alert_allowed_from`.
+              const blockedUntil =
+                alerted && p.alert_allowed_from && localToday() < p.alert_allowed_from
+                  ? p.alert_allowed_from
+                  : null;
 
               return (
                 <tr key={p.id}>
@@ -114,7 +131,11 @@ export function PermitsPage() {
                     <Badge>{permitStatusLabel(p.status)}</Badge>
                   </td>
                   {!urban && (
-                    <td>{alerted ? `Emitido em ${formatDate(alerted)}` : 'Não emitido'}</td>
+                    <td>
+                      {p.last_alert_at
+                        ? `Emitido em ${formatDate(p.last_alert_at)}`
+                        : 'Não emitido'}
+                    </td>
                   )}
                   {!urban && (
                     <td className="action-cell">
@@ -132,21 +153,36 @@ export function PermitsPage() {
                         >
                           Analisar
                         </Button>
+                      ) : blockedUntil ? (
+                        <>
+                          <Button disabled>Reemitir alerta</Button>
+                          <small>Pode reemitir a partir de {formatDate(blockedUntil)}</small>
+                        </>
+                      ) : alerted ? (
+                        <Button
+                          onClick={() =>
+                            s.confirm(
+                              'Emitir alerta ao proprietário',
+                              `Já foi enviado um aviso a ${formatDate(alerted)}. Reemitir alerta?`,
+                              () => sendAlert(p.id),
+                              'Emitir alerta',
+                            )
+                          }
+                        >
+                          Reemitir alerta
+                        </Button>
                       ) : (
                         <Button
                           onClick={() =>
                             s.confirm(
                               'Emitir alerta ao proprietário',
-                              `Registar um alerta relativo a ${p.address}? Neste protótipo não será enviado correio eletrónico.`,
-                              () => {
-                                s.setAlerted((items) => ({ ...items, [p.id]: localToday() }));
-                                s.notify('Alerta registado na demonstração.');
-                              },
+                              `Enviar a ${p.owner_name} um alerta por email sobre os elevadores por registar de ${p.address}?`,
+                              () => sendAlert(p.id),
                               'Emitir alerta',
                             )
                           }
                         >
-                          {alerted ? 'Reemitir alerta' : 'Emitir alerta ao proprietário'}
+                          Emitir alerta ao proprietário
                         </Button>
                       )}
                     </td>
