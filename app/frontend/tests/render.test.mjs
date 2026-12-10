@@ -106,6 +106,7 @@ const permit = (id, status) => ({
   missing: status === 'missing' ? 1 : 0,
   status,
   last_alert_at: null,
+  alert_allowed_from: null,
 });
 
 test('alvarás visíveis por perfil e separador', () => {

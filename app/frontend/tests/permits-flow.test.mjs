@@ -54,17 +54,28 @@ const permit = (id, status, fields = {}) => ({
   missing: status === 'missing' ? 1 : 0,
   status,
   last_alert_at: null,
+  alert_allowed_from: null,
   ...fields,
 });
 
 /**
  * Simula a API: `GET /permits` devolve `permits` (ou falha com `listStatus`), `POST /permits`
- * responde com `createStatus` e os restantes GET devolvem os registos por validar.
+ * responde com `createStatus`, `POST /permits/{id}/alerts` responde com `alertStatus` e os
+ * restantes GET devolvem os registos por validar.
  */
-function stubApi({ permits = [], listStatus = 200, createStatus = 201, pending = [] } = {}) {
+function stubApi({
+  permits = [],
+  listStatus = 200,
+  createStatus = 201,
+  alertStatus = 201,
+  pending = [],
+} = {}) {
   const fetch = vi.fn(async (url, init) => {
     const json = (status, body) => new Response(JSON.stringify(body), { status });
 
+    const alert = /^\/api\/permits\/(\d+)\/alerts$/.exec(url);
+    if (alert && init.method === 'POST')
+      return json(alertStatus, alertStatus < 300 ? { id: Number(alert[1]) } : { detail: 'x' });
     if (url === '/api/permits' && init.method === 'POST')
       return createStatus < 300
         ? json(createStatus, { id: 99 })
@@ -81,6 +92,9 @@ function stubApi({ permits = [], listStatus = 200, createStatus = 201, pending =
 
 const calls = (fetch, method) =>
   fetch.mock.calls.filter(([url, init]) => url === '/api/permits' && init.method === method);
+
+const alertCalls = (fetch) =>
+  fetch.mock.calls.filter(([url, init]) => /\/alerts$/.test(url) && init.method === 'POST');
 
 async function mount(role, path) {
   const router = createMemoryRouter(createRoutes(role), { initialEntries: [path] });
@@ -119,6 +133,25 @@ function button(label) {
 
 async function click(label) {
   await act(async () => button(label).click());
+}
+
+/** Botão de uma linha da tabela: a que contém `rowText`. */
+function rowButton(rowText, label) {
+  const row = [...container.querySelectorAll('tbody tr')].find((tr) =>
+    tr.textContent.includes(rowText),
+  );
+  assert.ok(row, `linha «${rowText}» em falta`);
+  const found = [...row.querySelectorAll('button')].find((b) => b.textContent.includes(label));
+  assert.ok(found, `botão «${label}» em falta na linha «${rowText}»`);
+
+  return found;
+}
+
+/** Confirma o diálogo aberto com o botão de texto exato `label`. */
+async function confirmDialog(label) {
+  await act(async () =>
+    [...container.querySelectorAll('dialog button')].find((b) => b.textContent === label).click(),
+  );
 }
 
 /** Escreve num campo como o utilizador, para o React ver a alteração. */
@@ -236,45 +269,93 @@ test('se a lista falhar, «Tentar novamente» volta a pedi-la', async () => {
 });
 
 test('o gestor acompanha os alvarás por registar e emite alertas', async () => {
-  stubApi({
+  const fetch = stubApi({
     permits: [
       permit(1, 'missing'),
       permit(2, 'pending'),
       permit(3, 'registered'),
-      permit(4, 'missing', { last_alert_at: '2026-10-05T10:00:00' }),
+      permit(4, 'missing', {
+        last_alert_at: '2026-10-05T10:00:00',
+        alert_allowed_from: '2000-01-01',
+      }),
+      permit(5, 'missing', {
+        last_alert_at: '2026-10-05T10:00:00',
+        alert_allowed_from: '2999-01-01',
+      }),
     ],
     pending: [{ id: 7, permit: { id: 2 } }],
   });
   const router = await mount('gestor', '/nao-registados');
 
   await until(() => assert.match(text(), /Rua de Viseu 1/));
-  // Os registados não aparecem ao gestor; o menu conta os outros três.
+  // Os registados não aparecem ao gestor; o menu conta os outros quatro.
   assert.doesNotMatch(text(), /Rua de Viseu 3/);
   const menuItem = [...container.querySelectorAll('nav button')].find((b) =>
     b.textContent.includes('Elevadores não registados'),
   );
-  assert.equal(menuItem.querySelector('.nav-count')?.textContent, '3');
+  assert.equal(menuItem.querySelector('.nav-count')?.textContent, '4');
   assert.match(text(), /Emitido em 05\/10\/2026/);
+  assert.match(text(), /Não emitido/);
 
   await click('Por validar');
   assert.doesNotMatch(text(), /Rua de Viseu 1/);
   await click('Todos');
 
+  const gets = calls(fetch, 'GET').length;
   await click('Emitir alerta ao proprietário');
-  assert.match(text(), /Registar um alerta relativo a Rua de Viseu 1\?/);
-  await act(async () =>
-    [...container.querySelectorAll('dialog button')]
-      .find((b) => b.textContent === 'Emitir alerta')
-      .click(),
+  assert.match(
+    text(),
+    /Enviar a Condomínio Viseu 1 um alerta por email sobre os elevadores por registar de Rua de Viseu 1\?/,
   );
-  assert.match(text(), /Alerta registado na demonstração\./);
-  assert.equal(
-    [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Reemitir alerta')
-      .length,
-    2,
+  await confirmDialog('Emitir alerta');
+
+  await until(() => assert.equal(alertCalls(fetch).length, 1));
+  assert.equal(alertCalls(fetch)[0][0], '/api/permits/1/alerts');
+  await until(() =>
+    assert.match(text(), /Alerta emitido\. O proprietário recebe o email dentro de uma hora\./),
   );
+  // A lista volta a ser pedida depois do alerta.
+  await until(() => assert.ok(calls(fetch, 'GET').length > gets));
+
+  const reissue = rowButton('Rua de Viseu 4', 'Reemitir alerta');
+  assert.equal(reissue.disabled, false);
+  await act(async () => reissue.click());
+  assert.match(text(), /Já foi enviado um aviso a 05\/10\/2026\. Reemitir alerta\?/);
+  await confirmDialog('Cancelar');
+
+  // Ainda dentro do intervalo: o botão fica desativado e diz a partir de quando se pode reemitir.
+  assert.equal(rowButton('Rua de Viseu 5', 'Reemitir alerta').disabled, true);
+  assert.match(text(), /Pode reemitir a partir de 01\/01\/2999/);
 
   await until(() => assert.ok(button('Analisar')));
   await click('Analisar');
   assert.equal(router.state.location.pathname, '/validacoes/7');
+});
+
+test('um 409 ao emitir o alerta mostra o motivo e atualiza a lista', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing')], alertStatus: 409 });
+  await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 1/));
+  const gets = calls(fetch, 'GET').length;
+  await click('Emitir alerta ao proprietário');
+  await confirmDialog('Emitir alerta');
+
+  await until(() => assert.match(text(), /já foi alertado recentemente/));
+  assert.equal(alertCalls(fetch).length, 1);
+  await until(() => assert.ok(calls(fetch, 'GET').length > gets));
+});
+
+test('outro erro ao emitir o alerta pede para tentar novamente', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing')], alertStatus: 500 });
+  await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 1/));
+  const gets = calls(fetch, 'GET').length;
+  await click('Emitir alerta ao proprietário');
+  await confirmDialog('Emitir alerta');
+
+  await until(() => assert.match(text(), /Não foi possível emitir o alerta\. Tente novamente\./));
+  assert.equal(alertCalls(fetch).length, 1);
+  await until(() => assert.ok(calls(fetch, 'GET').length > gets));
 });

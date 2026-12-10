@@ -96,8 +96,6 @@ function useModel(initialRole: Role) {
   const [permits, setPermits] = useState<ApiPermit[] | null>(null);
   const [permitsError, setPermitsError] = useState(false);
   const [permitsReloads, setPermitsReloads] = useState(0);
-  // Data do alerta simulado («Emitir alerta») por alvará, até haver a story do alerta.
-  const [alerted, setAlerted] = useState<Record<number, string>>({});
   // Contagens dos pedidos atribuídos à empresa de inspeção, para os contadores do menu.
   // Guardadas com o perfil, como os pedidos recentes; null enquanto carregam.
   const [savedCounts, setSavedCounts] = useState<{
@@ -390,8 +388,6 @@ function useModel(initialRole: Role) {
     permits,
     permitsError,
     reloadPermits: () => setPermitsReloads((n) => n + 1),
-    alerted,
-    setAlerted,
     counts,
     reloadCounts: () => setCountsReloads((n) => n + 1),
     recentRequests,
