@@ -288,6 +288,10 @@ statement would need an explicit bump.
 
 ## Fit for Elevate
 
+> Written before ELEV-94, which moved the elevator list's filtering, counts and pagination
+> to SQL. The costs described here are the ones measured then; the measurements showed the
+> real cause was loading every elevator into Python, so ELEV-92 built no cache for the list.
+
 The relevant properties of the system: one process (no second worker, APScheduler and the
 MyDoc poller write in it, `api/main.py`), sync `def` endpoints that FastAPI runs "in an
 external threadpool"
