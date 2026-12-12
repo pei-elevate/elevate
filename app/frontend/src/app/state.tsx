@@ -60,6 +60,32 @@ export function readRoute(pathname: string, state: unknown, fallback: Role) {
   return { role, page: p || navigation[role][0][0], id: decoded };
 }
 
+// Páginas (`route.page`) que mostram cada lista da app: só ao chegar a uma delas é que a lista
+// volta a ser pedida, e não a cada navegação.
+const pendingPages = ['validacoes', 'nao-registados'];
+const permitPages = ['avisos', 'nao-registados', 'novo-aviso'];
+const submittedPages = ['elevadores', 'registar'];
+const assignedPages = ['atribuidas', 'agendar'];
+const failedPages = ['reprovadas'];
+
+/**
+ * Conta as chegadas a uma página que mostra uma lista: começa em 0 e sobe 1 por cada entrada
+ * numa dessas páginas vinda de fora delas (ou logo na primeira renderização, se a app abrir
+ * numa delas). A pesquisa, os filtros e a paginação mudam só o `?`, por isso não contam.
+ */
+function useVisits(page: string, pages: readonly string[]) {
+  const inside = pages.includes(page);
+  const [seen, setSeen] = useState(inside);
+  const [visits, setVisits] = useState(inside ? 1 : 0);
+
+  if (inside !== seen) {
+    setSeen(inside);
+    if (inside) setVisits((n) => n + 1);
+  }
+
+  return visits;
+}
+
 type SavedRequests = { role: Role; items: InspectionRequest[] };
 
 function useModel(initialRole: Role) {
@@ -71,6 +97,23 @@ function useModel(initialRole: Role) {
     () => readRoute(pathname, state, initialRole),
     [pathname, state, initialRole],
   );
+  // Contador que sobe quando o separador volta a estar visível: as listas da app são pedidas
+  // outra vez nessa altura, para mostrar o que outros utilizadores mudaram entretanto.
+  const [focusReloads, setFocusReloads] = useState(0);
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') setFocusReloads((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+  // Chegadas às páginas que mostram cada lista; mudam o gatilho dos efeitos abaixo.
+  const pendingVisits = useVisits(route.page, pendingPages);
+  const submittedVisits = useVisits(route.page, submittedPages);
+  const assignedVisits = useVisits(route.page, assignedPages);
+  const failedVisits = useVisits(route.page, failedPages);
+  const permitVisits = useVisits(route.page, permitPages);
   const [elevators, setElevators] = useState(seedElevators);
   const [requests, setRequests] = useState(seedRequests);
   const [complaints, setComplaints] = useState(seedComplaints);
@@ -178,7 +221,7 @@ function useModel(initialRole: Role) {
   useEffect(() => {
     document.title = `${roles[route.role]} · Elevate`;
   }, [route.role]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e pendingReloads são gatilhos, para voltar a pedir os registos ao mudar de página ou ao tentar de novo
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o perfil, as visitas à página, pendingReloads e focusReloads são gatilhos, para voltar a pedir os registos ao chegar à página, ao tentar de novo ou ao voltar ao separador
   useEffect(() => {
     // Só o gestor municipal pode ver os registos por validar.
     if (route.role !== 'gestor') return;
@@ -196,8 +239,8 @@ function useModel(initialRole: Role) {
     return () => {
       cancelled = true;
     };
-  }, [route.role, route.page, pendingReloads]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e submittedReloads são gatilhos, para voltar a pedir os registos ao mudar de página ou ao tentar de novo
+  }, [route.role, pendingVisits, pendingReloads, focusReloads]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o perfil, as visitas à página, submittedReloads e focusReloads são gatilhos, para voltar a pedir os registos ao chegar à página, ao tentar de novo ou ao voltar ao separador
   useEffect(() => {
     // Só a empresa de manutenção submete registos.
     if (route.role !== 'manutencao') return;
@@ -209,8 +252,8 @@ function useModel(initialRole: Role) {
       setSubmittedRegistrations,
       () => setSubmittedError(true),
     );
-  }, [route.role, route.page, submittedReloads]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e countsReloads são gatilhos, para voltar a contar ao mudar de página ou depois de agendar ou submeter um resultado
+  }, [route.role, submittedVisits, submittedReloads, focusReloads]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o perfil, as visitas à página, countsReloads e focusReloads são gatilhos, para voltar a contar ao chegar à página, depois de agendar ou submeter um resultado, ou ao voltar ao separador
   useEffect(() => {
     // Só a empresa de inspeção tem pedidos atribuídos (os contadores do menu).
     const role = route.role;
@@ -221,9 +264,9 @@ function useModel(initialRole: Role) {
       (assigned) => setSavedCounts({ role, assigned }),
       () => setSavedCounts(null),
     );
-  }, [route.role, route.page, countsReloads]);
+  }, [route.role, assignedVisits, countsReloads, focusReloads]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e failedPendingReloads são gatilhos, para voltar a contar ao mudar de página ou depois de confirmar uma correção
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o perfil, as visitas à página, failedPendingReloads e focusReloads são gatilhos, para voltar a contar ao chegar à página, depois de confirmar uma correção, ou ao voltar ao separador
   useEffect(() => {
     // Só a manutenção e o gestor acompanham as reprovadas.
     const role = route.role;
@@ -234,7 +277,7 @@ function useModel(initialRole: Role) {
       (count) => setSavedFailedPending({ role, count }),
       () => setSavedFailedPending(null),
     );
-  }, [route.role, route.page, failedPendingReloads]);
+  }, [route.role, failedVisits, failedPendingReloads, focusReloads]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a página e recentReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
   useEffect(() => {
@@ -253,7 +296,7 @@ function useModel(initialRole: Role) {
     );
   }, [route.role, route.page, recentReloads]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a página e permitsReloads são gatilhos, para voltar a pedir os alvarás ao mudar de página ou ao tentar de novo
+  // biome-ignore lint/correctness/useExhaustiveDependencies: o perfil, as visitas à página, permitsReloads e focusReloads são gatilhos, para voltar a pedir os alvarás ao chegar à página, ao tentar de novo ou ao voltar ao separador
   useEffect(() => {
     // Só o Urbanismo e o gestor municipal podem ver os alvarás.
     if (route.role !== 'urbanismo' && route.role !== 'gestor') return;
@@ -271,7 +314,7 @@ function useModel(initialRole: Role) {
     return () => {
       cancelled = true;
     };
-  }, [route.role, route.page, permitsReloads]);
+  }, [route.role, permitVisits, permitsReloads, focusReloads]);
 
   function go(page: string, id = '', role = route.role, from: Origin | null = null) {
     if (dirty.current && !window.confirm(unsaved)) return;

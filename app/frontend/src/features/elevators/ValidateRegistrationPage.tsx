@@ -88,6 +88,8 @@ export function ValidateRegistrationPage() {
           // Volta a pedir a lista: um pedido feito antes da decisão é descartado e não pode
           // trazer de volta o registo já decidido.
           s.reloadPendingRegistrations();
+          // A decisão muda o estado do alvará associado (por validar → registado).
+          s.reloadPermits();
           reset();
           s.setModal(
             approve
