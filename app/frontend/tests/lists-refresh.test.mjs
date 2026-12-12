@@ -92,7 +92,8 @@ const failedCountUrl = '/api/inspections/failed?failed_status=action_required&si
 /**
  * Simula a API. As listas vêm vazias, exceto o que cada teste indicar. `failRegistrations`
  * conta as respostas 500 a `/registrations` antes de começar a responder a lista;
- * `permitsAfterDecision` substitui os alvarás a partir da primeira decisão (aprovar/rejeitar).
+ * `permitsAfterDecision` substitui os alvarás a partir da primeira decisão (aprovar/rejeitar);
+ * `permitsAfterFirst` substitui-os a partir do segundo pedido.
  */
 function stubApi({
   registrations = [],
@@ -101,9 +102,11 @@ function stubApi({
   slowFailed,
   permits = [],
   permitsAfterDecision,
+  permitsAfterFirst,
 } = {}) {
   let failures = failRegistrations;
   let decided = false;
+  let permitRequests = 0;
   const fetch = vi.fn(async (url, init = {}) => {
     const method = init.method ?? 'GET';
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -130,8 +133,12 @@ function stubApi({
 
       return json(registrations);
     }
-    if (url.startsWith('/api/permits'))
-      return json(decided ? (permitsAfterDecision ?? permits) : permits);
+    if (url.startsWith('/api/permits')) {
+      permitRequests += 1;
+      if (decided) return json(permitsAfterDecision ?? permits);
+
+      return json(permitRequests > 1 ? (permitsAfterFirst ?? permits) : permits);
+    }
     if (url === failedCountUrl) {
       if (slowFailed && init.headers?.['X-User-Id'] === 'seed-maintenance') return slowFailed;
 
@@ -354,6 +361,22 @@ test('aprovar um registo volta a pedir os alvarás', async () => {
       'a página ainda mostra o alvará que já ficou registado',
     ),
   );
+});
+
+test('chegar a Validar registo atualiza o contador dos alvarás do menu', async () => {
+  // A página de validação aprova registos: os alvarás que faltam registar podem mudar lá.
+  const fetch = stubApi({
+    permits: [permit(1)],
+    permitsAfterFirst: [],
+  });
+  await mount('gestor', '/painel');
+  const item = nav('Elevadores não registados');
+  await until(() => assert.equal(item.querySelector('.nav-count')?.textContent, '1'));
+
+  await click(nav('Validar registo'));
+
+  await until(() => assert.equal(item.querySelectorAll('.nav-count').length, 0));
+  assert.ok(calls(fetch, '/permits') > 1);
 });
 
 test('voltar ao separador também atualiza as listas da manutenção', async () => {

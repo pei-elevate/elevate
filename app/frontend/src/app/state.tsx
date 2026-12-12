@@ -63,7 +63,7 @@ export function readRoute(pathname: string, state: unknown, fallback: Role) {
 // Páginas (`route.page`) que mostram cada lista da app: só ao chegar a uma delas é que a lista
 // volta a ser pedida, e não a cada navegação.
 const pendingPages = ['validacoes', 'nao-registados'];
-const permitPages = ['avisos', 'nao-registados', 'novo-aviso'];
+const permitPages = ['validacoes', 'avisos', 'nao-registados', 'novo-aviso'];
 const submittedPages = ['elevadores', 'registar'];
 const assignedPages = ['atribuidas', 'agendar'];
 const failedPages = ['reprovadas'];
