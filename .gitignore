@@ -13,6 +13,9 @@ coverage.xml
 dist/
 coverage/
 
+# Benchmark output (app/backend/scripts/bench, ELEV-92)
+app/backend/scripts/bench/results/
+
 # Environment files (never commit secrets)
 .env
 .env.*
