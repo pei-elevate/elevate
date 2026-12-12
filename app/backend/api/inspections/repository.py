@@ -14,6 +14,7 @@ from api.inspections.models import (
     RequestStatus,
 )
 from api.pagination import SortParams
+from api.text import escape_like
 
 
 def requests_query(
@@ -75,7 +76,7 @@ def requests_query(
     if statuses:
         query = query.where(InspectionRequest.status.in_(statuses))
     if text:
-        pattern = f"%{_escape_like(text)}%"
+        pattern = f"%{escape_like(text)}%"
         query = query.where(
             or_(
                 InspectionRequest.process_number.ilike(pattern, escape="\\"),
@@ -137,7 +138,7 @@ def failed_query(
     if statuses:
         query = query.where(Inspection.failed_status.in_(statuses))
     if text:
-        pattern = f"%{_escape_like(text)}%"
+        pattern = f"%{escape_like(text)}%"
         query = query.where(
             or_(
                 InspectionRequest.process_number.ilike(pattern, escape="\\"),
@@ -154,11 +155,6 @@ def count_by_status(db: Session, query: Select[InspectionRequest]) -> dict[Reque
     requests = query.order_by(None).subquery()
     rows = db.execute(select(requests.c.status, func.count()).group_by(requests.c.status))
     return dict.fromkeys(RequestStatus, 0) | {row[0]: row[1] for row in rows}
-
-
-def _escape_like(text: str) -> str:
-    """So that % and _ typed by the user are searched for, not used as wildcards."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def get_request_for_update(db: Session, request_id: int) -> InspectionRequest | None:

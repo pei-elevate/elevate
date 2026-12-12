@@ -4,7 +4,7 @@ A list answers with one page of items and the total that matches the filters, so
 frontend never needs the whole list.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
@@ -57,11 +57,6 @@ def sort_params(allowed: frozenset[str]) -> Callable[..., SortParams]:
         return SortParams(sort, dir == "desc")
 
     return dependency
-
-
-def paginate_list[T](items: Sequence[T], params: PageParams) -> tuple[list[T], int]:
-    """The page of a list already in memory, and the list's length."""
-    return list(items[params.offset : params.offset + params.size]), len(items)
 
 
 def paginate_query(db: Session, stmt: Select, params: PageParams) -> tuple[list[Any], int]:

@@ -6,16 +6,17 @@ Kept apart from service.py, which handles the review of registrations.
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, Integer, SQLColumnExpression, and_, func, literal, select
+from sqlalchemy.orm import Session, joinedload
 
-from api.accounts.models import InspectionCompany, MaintenanceCompany, User, UserRole
+from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner, User, UserRole
 from api.elevators import repository
 from api.elevators.certificate import URGENT_DAYS, certificate_status
 from api.elevators.models import CertificateStatus, Elevator, RegistrationStatus
 from api.inspections.models import Inspection, InspectionRequest
 from api.notices.models import Notice
-from api.pagination import SortParams
-from api.text import normalize
+from api.pagination import PageParams, SortParams
+from api.text import escape_like
 
 
 class ElevatorNotFound(Exception):
@@ -34,21 +35,29 @@ class ElevatorView:
 def list_elevators(db: Session, user: User, today: date) -> list[ElevatorView]:
     """The approved elevators the user may see: an owner's own, a maintenance company's
     contract, or all of them for the municipal manager."""
-    if user.role == UserRole.OWNER:
-        if user.owner_id is None:
-            return []
-        elevators = repository.list_elevators(db, owner_id=user.owner_id)
-    elif user.role == UserRole.MAINTENANCE:
-        if user.maintenance_company_id is None:
-            return []
-        elevators = repository.list_elevators(
-            db, maintenance_company_id=user.maintenance_company_id
-        )
-    elif user.role == UserRole.MUNICIPAL_MANAGER:
-        elevators = repository.list_elevators(db)
-    else:
+    scope = _scope(user)
+    if scope is None:
         return []
-    return _views(db, elevators, today)
+    return _views(db, repository.list_elevators(db, **scope), today)
+
+
+def _scope(user: User) -> dict[str, int] | None:
+    """The repository filters for the elevators the user may see, or None for none."""
+    if user.role == UserRole.OWNER:
+        return None if user.owner_id is None else {"owner_id": user.owner_id}
+    if user.role == UserRole.MAINTENANCE:
+        if user.maintenance_company_id is None:
+            return None
+        return {"maintenance_company_id": user.maintenance_company_id}
+    if user.role == UserRole.MUNICIPAL_MANAGER:
+        return {}
+    return None
+
+
+def visible_listing(user: User, today: date) -> repository.ElevatorListing | None:
+    """The SQL listing of the elevators the user may see, or None when there are none."""
+    scope = _scope(user)
+    return None if scope is None else repository.elevator_listing(today, **scope)
 
 
 @dataclass(frozen=True)
@@ -60,54 +69,87 @@ class ElevatorFilters:
     year: int | None = None  # Year the latest request was submitted.
 
 
-def filter_elevators(views_: list[ElevatorView], f: ElevatorFilters) -> list[ElevatorView]:
-    """The elevators that match every filter given."""
-    q = normalize(f.q.strip()) if f.q and f.q.strip() else None
-    return [
-        v
-        for v in views_
-        if (not f.status or v.certificate_status in f.status)
-        and (f.parish is None or v.elevator.parish == f.parish)
-        and (f.company is None or v.elevator.maintenance_company_id == f.company)
-        and (
-            f.year is None
-            or (v.latest_request is not None and v.latest_request.submitted_at.year == f.year)
-        )
-        and (q is None or q in _searchable(v))
-    ]
+def filter_elevators(
+    listing: repository.ElevatorListing, f: ElevatorFilters
+) -> list[ColumnElement[bool]]:
+    """The conditions for the elevators that match every filter given."""
+    conditions: list[ColumnElement[bool]] = []
+    if f.status:
+        conditions.append(listing.status.in_([s.value for s in f.status]))
+    if f.parish is not None:
+        conditions.append(Elevator.parish == f.parish)
+    if f.company is not None:
+        conditions.append(Elevator.maintenance_company_id == f.company)
+    if f.year is not None:
+        conditions.append(func.extract("year", listing.submitted_at) == f.year)
+    if f.q and f.q.strip():
+        pattern = func.concat("%", _unaccent_lower(literal(escape_like(f.q.strip()))), "%")
+        conditions.append(_searchable(listing).like(pattern, escape="\\"))
+    return conditions
 
 
-def _searchable(v: ElevatorView) -> str:
-    e = v.elevator
+def _searchable(listing: repository.ElevatorListing) -> ColumnElement[str]:
+    """The fields the search looks in, one per line, without accents and in lower case."""
     fields = [
-        e.internal_reference,
-        e.dge_number,
-        e.address,
-        e.postal_code,
-        e.parish,
-        e.building,
-        e.owner.name,
-        e.maintenance_company.name,
-        v.latest_request.process_number if v.latest_request else None,
+        Elevator.internal_reference,
+        Elevator.dge_number,
+        Elevator.address,
+        Elevator.postal_code,
+        Elevator.parish,
+        Elevator.building,
+        Owner.name,
+        MaintenanceCompany.name,
+        listing.process_number,
     ]
-    return normalize("\n".join(f for f in fields if f))
+    return _unaccent_lower(func.concat_ws("\n", *fields))
 
 
-def sort_elevators(views_: list[ElevatorView], s: SortParams) -> list[ElevatorView]:
+def _unaccent_lower(text: ColumnElement[str]) -> ColumnElement[str]:
+    """Without accents first, so lower() only meets ASCII whatever the database's locale:
+    "São" and "sao" match. The unaccent extension comes from a migration."""
+    return func.lower(func.unaccent(text))
+
+
+def _by_bytes(text: SQLColumnExpression[str]) -> ColumnElement[str]:
+    """Ordered by code point, as Python sorts strings, whatever the database's collation."""
+    return text.collate("C")
+
+
+def sort_elevators(listing: repository.ElevatorListing, s: SortParams) -> list[ColumnElement]:
     """By internal reference unless sorted by validity, which keeps the elevators without
     a validity at the end in both directions and breaks ties by reference."""
-    by_reference = sorted(views_, key=lambda v: v.elevator.internal_reference or "")
+    reference = _by_bytes(func.coalesce(Elevator.internal_reference, ""))
     if s.field == "valid_until":
-        dated = [(d, v) for v in by_reference if (d := _valid_until(v)) is not None]
-        undated = [v for v in by_reference if _valid_until(v) is None]
-        # A stable sort keeps the ties in reference order, also when reversed.
-        dated.sort(key=lambda pair: pair[0], reverse=s.descending)
-        return [v for _, v in dated] + undated
-    return by_reference[::-1] if s.descending else by_reference
+        valid_until = listing.valid_until.desc() if s.descending else listing.valid_until.asc()
+        return [valid_until.nulls_last(), reference.asc(), Elevator.id.asc()]
+    if s.descending:
+        return [reference.desc(), Elevator.id.desc()]
+    return [reference.asc(), Elevator.id.asc()]
 
 
-def _valid_until(v: ElevatorView) -> date | None:
-    return v.last_inspection.valid_until if v.last_inspection else None
+def page_of_elevators(
+    db: Session,
+    user: User,
+    filters: ElevatorFilters,
+    sorting: SortParams,
+    paging: PageParams,
+    today: date,
+) -> tuple[list[ElevatorView], int]:
+    """One page of the elevators the user may see that match the filters, and how many
+    match in all. Only the page is loaded."""
+    listing = visible_listing(user, today)
+    if listing is None:
+        return [], 0
+    conditions = filter_elevators(listing, filters)
+    # Counted on its own: the sort may need the last inspection, the count does not.
+    total = db.scalar(listing.select(func.count(), where=conditions)) or 0
+    query = (
+        listing.select(Elevator, where=conditions, order_by=sort_elevators(listing, sorting))
+        .options(joinedload(Elevator.owner), joinedload(Elevator.maintenance_company))
+        .limit(paging.size)
+        .offset(paging.offset)
+    )
+    return _views(db, list(db.scalars(query).unique()), today), total
 
 
 @dataclass(frozen=True)
@@ -117,26 +159,38 @@ class FilterOptions:
     years: list[int]
 
 
-def filter_options(views_: list[ElevatorView]) -> FilterOptions:
+def filter_options(db: Session, user: User, today: date) -> FilterOptions:
     """The values the filters can take among the elevators the user may see: parishes and
     companies by name, and the years of the latest requests, most recent first."""
-    companies = {v.elevator.maintenance_company_id: v.elevator.maintenance_company for v in views_}
+    listing = visible_listing(user, today)
+    if listing is None:
+        return FilterOptions([], [], [])
+    parishes = listing.select(Elevator.parish).distinct().subquery()
+    company_ids = listing.select(Elevator.maintenance_company_id).distinct()
+    year = func.extract("year", listing.submitted_at).cast(Integer)
+    years = listing.select(year, where=[listing.submitted_at.is_not(None)]).distinct().subquery()
     return FilterOptions(
-        parishes=sorted({v.elevator.parish for v in views_}),
-        maintenance_companies=sorted(companies.values(), key=lambda c: (c.name, c.id)),
-        years=sorted(
-            {v.latest_request.submitted_at.year for v in views_ if v.latest_request},
-            reverse=True,
+        parishes=list(db.scalars(select(parishes.c.parish).order_by(_by_bytes(parishes.c.parish)))),
+        maintenance_companies=list(
+            db.scalars(
+                select(MaintenanceCompany)
+                .where(MaintenanceCompany.id.in_(company_ids))
+                .order_by(_by_bytes(MaintenanceCompany.name), MaintenanceCompany.id)
+            )
         ),
+        years=list(db.scalars(select(years.c[0]).order_by(years.c[0].desc()))),
     )
 
 
-def count_by_status(views_: list[ElevatorView]) -> dict[CertificateStatus, int]:
-    """How many elevators have each certificate status, with every status present."""
+def count_by_status(db: Session, user: User, today: date) -> dict[CertificateStatus, int]:
+    """How many elevators the user may see have each certificate status, with every
+    status present."""
     counts = dict.fromkeys(CertificateStatus, 0)
-    for v in views_:
-        counts[v.certificate_status] += 1
-    return counts
+    listing = visible_listing(user, today)
+    if listing is None:
+        return counts
+    rows = db.execute(listing.select(listing.status, func.count()).group_by(listing.status))
+    return counts | {CertificateStatus(row[0]): row[1] for row in rows}
 
 
 @dataclass(frozen=True)
@@ -149,24 +203,19 @@ class Indicators:
 
 
 def indicators(db: Session, today: date) -> Indicators:
-    views_ = _views(db, repository.list_elevators(db), today)
-    urgent_until = today + timedelta(days=URGENT_DAYS)
+    listing = repository.elevator_listing(today)
+    urgent = and_(
+        listing.status == CertificateStatus.DUE_SOON.value,
+        listing.valid_until <= today + timedelta(days=URGENT_DAYS),
+    )
+    overdue = listing.status == CertificateStatus.OVERDUE.value
+    urgent_notices, overdue_inspections = db.execute(
+        listing.select(func.count().filter(urgent), func.count().filter(overdue))
+    ).one()
     return Indicators(
         pending_validations=repository.count_registrations(db, RegistrationStatus.PENDING_APPROVAL),
-        urgent_notices=sum(1 for v in views_ if _is_urgent(v, urgent_until)),
-        overdue_inspections=sum(
-            1 for v in views_ if v.certificate_status == CertificateStatus.OVERDUE
-        ),
-    )
-
-
-def _is_urgent(view: ElevatorView, until: date) -> bool:
-    """Due soon, and the certificate ends by `until`."""
-    valid_until = view.last_inspection.valid_until if view.last_inspection else None
-    return (
-        view.certificate_status == CertificateStatus.DUE_SOON
-        and valid_until is not None
-        and valid_until <= until
+        urgent_notices=urgent_notices,
+        overdue_inspections=overdue_inspections,
     )
 
 

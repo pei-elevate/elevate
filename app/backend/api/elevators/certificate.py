@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+from sqlalchemy import ColumnElement, case
+
 from api.elevators.models import CertificateStatus
 from api.inspections.models import InspectionResult
 
@@ -29,6 +31,27 @@ def certificate_status(
     if valid_until <= today + timedelta(days=DUE_SOON_DAYS):
         return CertificateStatus.DUE_SOON
     return CertificateStatus.VALID
+
+
+def certificate_status_sql(
+    result: ColumnElement[InspectionResult | None],
+    valid_until: ColumnElement[date | None],
+    today: date,
+) -> ColumnElement[str]:
+    """certificate_status as an SQL expression, so lists can filter and count by it.
+
+    Keep the two in step: tests/test_certificate_status.py compares them for every status.
+    """
+    return case(
+        (result == InspectionResult.FAILED, CertificateStatus.FAILED.value),
+        (valid_until.is_(None), CertificateStatus.NOT_INSPECTED.value),
+        (valid_until < today, CertificateStatus.OVERDUE.value),
+        (
+            valid_until <= today + timedelta(days=DUE_SOON_DAYS),
+            CertificateStatus.DUE_SOON.value,
+        ),
+        else_=CertificateStatus.VALID.value,
+    )
 
 
 def reminder_threshold(valid_until: date, today: date) -> int | None:

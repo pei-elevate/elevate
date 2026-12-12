@@ -9,20 +9,9 @@ from api.accounts.models import MaintenanceCompany
 from api.pagination import (
     PageParams,
     SortParams,
-    paginate_list,
     paginate_query,
     sort_params,
 )
-
-
-def test_paginate_list_slices_and_counts():
-    items, total = paginate_list(list(range(25)), PageParams(page=3, size=10))
-    assert items == [20, 21, 22, 23, 24]
-    assert total == 25
-
-
-def test_paginate_list_past_the_end_is_empty_with_total():
-    assert paginate_list([1, 2], PageParams(page=5, size=10)) == ([], 2)
 
 
 def test_sort_params_rejects_unknown_field():

@@ -1,9 +1,7 @@
 """Text helpers for search."""
 
-import unicodedata
 
-
-def normalize(text: str) -> str:
-    """The text without accents and in case-folded form, so "São" and "sao" match."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+def escape_like(text: str) -> str:
+    """So that % and _ typed by the user are searched for, not used as wildcards (with
+    escape="\\" in the LIKE)."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

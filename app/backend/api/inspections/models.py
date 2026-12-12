@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String, Text, func
+from sqlalchemy import ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from api.accounts.models import InspectionCompany
@@ -48,6 +48,11 @@ class FailedSubstatus(StrEnum):
 
 class InspectionRequest(Base):
     __tablename__ = "inspection_requests"
+    # The latest request and the last inspection of each elevator, looked up once per elevator
+    # by the elevator list (ELEV-94).
+    __table_args__ = (
+        Index("inspection_requests_elevator_latest", "elevator_id", "submitted_at", "id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # "Processo n.º" in MyDoc, e.g. 2026/0341.
