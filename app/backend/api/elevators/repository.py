@@ -1,10 +1,28 @@
-from datetime import date
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import ARRAY, Integer, any_, func, literal, or_, select
+from sqlalchemy import (
+    ARRAY,
+    ColumnClause,
+    ColumnElement,
+    FromClause,
+    Integer,
+    Select,
+    any_,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.sql.visitors import iterate
 
-from api.accounts.models import InspectionCompany, Owner
+from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner
+from api.elevators.certificate import certificate_status_sql
 from api.elevators.models import Elevator, ReferenceCounter, RegistrationStatus
 from api.inspections.models import Inspection, InspectionRequest
 from api.notices.models import Notice
@@ -109,6 +127,93 @@ def list_elevators(
     if maintenance_company_id is not None:
         query = query.where(Elevator.maintenance_company_id == maintenance_company_id)
     return list(db.scalars(query))
+
+
+@dataclass(frozen=True)
+class ElevatorListing:
+    """The approved elevators of a scope, with what the elevator list searches, filters,
+    sorts and counts by: the last completed inspection and the latest request of each one,
+    and the certificate status they give today (ELEV-94)."""
+
+    scope: list[ColumnElement[bool]]
+    last_inspection: FromClause
+    latest_request: FromClause
+    status: ColumnElement[str]
+
+    @property
+    def valid_until(self) -> ColumnElement[date | None]:
+        return self.last_inspection.c.valid_until
+
+    @property
+    def submitted_at(self) -> ColumnElement[datetime | None]:
+        return self.latest_request.c.submitted_at
+
+    @property
+    def process_number(self) -> ColumnElement[str | None]:
+        return self.latest_request.c.process_number
+
+    def select(
+        self,
+        *columns: Any,
+        where: Sequence[ColumnElement[bool]] = (),
+        order_by: Sequence[ColumnElement] = (),
+    ) -> Select:
+        """The statement, joining an owner, company, inspection or request only when one of
+        its clauses uses it: a LATERAL runs once per elevator even when nothing reads it."""
+        stmt = select(*columns).where(*where).order_by(*order_by)
+        used = {
+            element.table
+            for element in iterate(stmt)
+            if isinstance(element, ColumnClause) and element.table is not None
+        }
+        from_: FromClause = Elevator.__table__
+        if Owner.__table__ in used:
+            from_ = from_.join(Owner, Owner.id == Elevator.owner_id)
+        if MaintenanceCompany.__table__ in used:
+            from_ = from_.join(
+                MaintenanceCompany, MaintenanceCompany.id == Elevator.maintenance_company_id
+            )
+        for lateral in (self.last_inspection, self.latest_request):
+            if lateral in used:
+                from_ = from_.outerjoin(lateral, true())
+        return stmt.select_from(from_).where(*self.scope)
+
+
+def elevator_listing(
+    today: date, *, owner_id: int | None = None, maintenance_company_id: int | None = None
+) -> ElevatorListing:
+    """The approved elevators, optionally of one owner or company, as in list_elevators.
+
+    The last inspection and the latest request are chosen as in last_inspections and
+    latest_requests, one LATERAL subquery per elevator."""
+    last_inspection = (
+        select(Inspection.result, Inspection.valid_until)
+        .join(InspectionRequest, Inspection.request_id == InspectionRequest.id)
+        .where(InspectionRequest.elevator_id == Elevator.id)
+        .order_by(Inspection.performed_date.desc(), Inspection.id.desc())
+        .limit(1)
+        .lateral("last_inspection")
+    )
+    latest_request = (
+        select(InspectionRequest.submitted_at, InspectionRequest.process_number)
+        .where(InspectionRequest.elevator_id == Elevator.id)
+        .order_by(InspectionRequest.submitted_at.desc(), InspectionRequest.id.desc())
+        .limit(1)
+        .lateral("latest_request")
+    )
+    scope = [Elevator.registration_status == RegistrationStatus.APPROVED]
+    if owner_id is not None:
+        scope.append(Elevator.owner_id == owner_id)
+    if maintenance_company_id is not None:
+        scope.append(Elevator.maintenance_company_id == maintenance_company_id)
+    return ElevatorListing(
+        scope=scope,
+        last_inspection=last_inspection,
+        latest_request=latest_request,
+        status=certificate_status_sql(
+            last_inspection.c.result, last_inspection.c.valid_until, today
+        ),
+    )
 
 
 def _id_array(ids: list[int]):

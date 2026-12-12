@@ -21,7 +21,7 @@ from api.elevators.schemas import (
     IndicatorsOut,
 )
 from api.notices.models import Notice
-from api.pagination import Page, PageParams, SortParams, page_params, paginate_list, sort_params
+from api.pagination import Page, PageParams, SortParams, page_params, sort_params
 
 router = APIRouter(prefix="/elevators", tags=["elevators"])
 
@@ -56,8 +56,7 @@ def list_elevators(
 ) -> Page[ElevatorSummaryOut]:
     """The elevators the user may see that match the search and filters, one page at a time."""
     filters = views.ElevatorFilters(q, status or [], parish, company, year)
-    matching = views.filter_elevators(views.list_elevators(db, user, date.today()), filters)
-    items, total = paginate_list(views.sort_elevators(matching, sorting), paging)
+    items, total = views.page_of_elevators(db, user, filters, sorting, paging, date.today())
     return Page(
         items=[ElevatorSummaryOut.from_view(v) for v in items],
         total=total,
@@ -68,14 +67,14 @@ def list_elevators(
 
 @router.get("/filters", response_model=ElevatorFilterOptionsOut)
 def filter_options(db: Db, user: Viewer) -> ElevatorFilterOptionsOut:
-    options = views.filter_options(views.list_elevators(db, user, date.today()))
+    options = views.filter_options(db, user, date.today())
     return ElevatorFilterOptionsOut.model_validate(options, from_attributes=True)
 
 
 @router.get("/counts", response_model=ElevatorCountsOut)
 def counts(db: Db, user: Viewer) -> ElevatorCountsOut:
-    visible = views.list_elevators(db, user, date.today())
-    return ElevatorCountsOut(total=len(visible), by_status=views.count_by_status(visible))
+    by_status = views.count_by_status(db, user, date.today())
+    return ElevatorCountsOut(total=sum(by_status.values()), by_status=by_status)
 
 
 @router.get("/indicators", response_model=IndicatorsOut)

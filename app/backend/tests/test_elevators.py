@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
 from api.accounts.models import (
@@ -641,6 +643,27 @@ def test_search_ignores_accents_and_case(client: TestClient, db: Session, world:
     assert references(client.get(URL, params={"q": "sao BENTO"}, headers=MANAGER)) == ["02.01.0001"]
 
 
+def test_search_takes_percent_and_underscore_literally(
+    client: TestClient, db: Session, world: World
+):
+    add_elevator(db, world, "02.01.0001", building="Bloco 100% acessível")
+    add_elevator(db, world, "02.01.0002", building="Bloco_B")
+    assert references(client.get(URL, params={"q": "100%"}, headers=MANAGER)) == ["02.01.0001"]
+    assert references(client.get(URL, params={"q": "%"}, headers=MANAGER)) == ["02.01.0001"]
+    assert references(client.get(URL, params={"q": "o_b"}, headers=MANAGER)) == ["02.01.0002"]
+
+
+def test_filter_options_sort_accented_names_as_before(
+    client: TestClient, db: Session, world: World
+):
+    """By code point, whatever the database's collation: "Santa" before "São"."""
+    add_elevator(db, world, "02.01.0001", parish="São Bernardo")
+    add_elevator(db, world, "02.01.0002", parish="Santa Joana")
+    add_elevator(db, world, "02.01.0003", parish="aradas")
+    parishes = client.get(f"{URL}/filters", headers=MANAGER).json()["parishes"]
+    assert parishes == ["Glória e Vera Cruz", "Santa Joana", "São Bernardo", "aradas"]
+
+
 def test_search_matches_owner_and_company_names(client: TestClient, world: World):
     assert references(client.get(URL, params={"q": "beringela"}, headers=MANAGER)) == [
         "01.05.0112",
@@ -858,3 +881,34 @@ def test_indicators_only_for_the_manager(client: TestClient, world: World, user)
 def test_the_history_rejects_a_request_without_an_inspection():
     with pytest.raises(ValueError, match="has no inspection"):
         ElevatorInspectionOut.from_request(InspectionRequest(id=1))
+
+
+def test_listing_joins_inspections_and_requests_only_when_used():
+    """A LATERAL runs once per elevator even when nothing reads it, so a plain page or count
+    of 30 000 elevators must not join them (ELEV-94)."""
+    listing = repository.elevator_listing(date(2026, 12, 12))
+
+    def sql(stmt) -> str:
+        return str(stmt.compile(dialect=postgresql.dialect()))
+
+    plain = sql(listing.select(func.count(), order_by=[Elevator.internal_reference]))
+    assert "LATERAL" not in plain
+    assert "owners" not in plain
+    by_status = sql(listing.select(func.count(), where=[listing.status == "valid"]))
+    assert "last_inspection" in by_status
+    assert "latest_request" not in by_status
+    by_validity = sql(listing.select(Elevator.id, order_by=[listing.valid_until]))
+    assert "last_inspection" in by_validity
+
+
+def test_owner_without_owner_record_sees_nothing(client: TestClient, db: Session, world: World):
+    db.add(User(role=UserRole.OWNER, external_id="unlinked", name="u", email="unlinked@ex.pt"))
+    db.flush()
+    headers = {"X-User-Id": "unlinked"}
+    assert page_of(client.get(URL, headers=headers))["total"] == 0
+    assert client.get(f"{URL}/counts", headers=headers).json()["total"] == 0
+    assert client.get(f"{URL}/filters", headers=headers).json() == {
+        "parishes": [],
+        "maintenance_companies": [],
+        "years": [],
+    }

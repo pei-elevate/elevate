@@ -186,6 +186,10 @@ Table inspection_requests {
 
   submitted_at timestamp [not null, note: '"Registado em" do MyDoc']
   scheduled_at timestamp [note: 'Data e hora da inspeção']
+
+  indexes {
+    (elevator_id, submitted_at, id) [name: 'inspection_requests_elevator_latest', note: 'O pedido mais recente e a última inspeção de cada elevador, para a lista de elevadores']
+  }
 }
 
 Table inspections {
