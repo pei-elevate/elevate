@@ -816,11 +816,10 @@ test('o painel do proprietário pede os cinco mais urgentes e conta pelo servido
   // A lista completa, por páginas, está em «Os meus elevadores».
   assert.equal(document.querySelector('.pagination'), null);
 
-  // O calendário continua a ter os eventos de todos os elevadores, e não só destes cinco.
+  // O calendário pede os eventos do mês, e não a lista de elevadores, que tem um limite.
   await click('Calendário');
-  assert.equal(listCalls(fetch).length, 2);
-  assert.equal(listCalls(fetch)[1].get('size'), '100');
-  assert.equal(listCalls(fetch)[1].get('sort'), 'valid_until');
+  assert.equal(listCalls(fetch).length, 1);
+  assert.ok(fetch.mock.calls.some(([url]) => String(url).startsWith('/api/elevators/calendar?')));
 });
 
 test('as reprovadas abrem a ficha sem procurar o elevador: o id vem na lista', async () => {

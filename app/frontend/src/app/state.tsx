@@ -30,7 +30,6 @@ import { getAssignedCounts, loadRecentRequests } from '@/features/inspections/ap
 import type { RequestCounts } from '@/features/inspections/api';
 import { countPendingFailed } from '@/features/inspections/failed';
 import type { Request as InspectionRequest } from '@/features/inspections/types';
-import { requests as seedRequests } from '@/features/inspections/mocks';
 import { elevatorNotices as seedElevatorNotices } from '@/features/notices/mocks';
 import type { ElevatorNotice } from '@/features/notices/types';
 import { listPermits } from '@/features/permits/api';
@@ -128,7 +127,6 @@ function useModel(initialRole: Role) {
   const failedVisits = useVisits(route.page, failedPages);
   const permitVisits = useVisits(route.page, permitPages);
   const [elevators, setElevators] = useState(seedElevators);
-  const [requests, setRequests] = useState(seedRequests);
   const [complaints, setComplaints] = useState(seedComplaints);
   const [elevatorNotices, setElevatorNotices] = useState(seedElevatorNotices);
   const [registrations, setRegistrations] = useState(seedRegistrations);
@@ -474,8 +472,6 @@ function useModel(initialRole: Role) {
     resolveComplaint,
     elevators,
     setElevators,
-    requests,
-    setRequests,
     complaints,
     setComplaints,
     elevatorNotices,

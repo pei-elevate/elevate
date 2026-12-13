@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Painel do gestor municipal (ELEV-85): indicadores, calendário de todo o município e os cinco
-// pedidos mais recentes.
+// pedidos mais recentes. E o calendário do proprietário, que usa os mesmos dados da API.
 import assert from 'node:assert/strict';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -304,19 +304,52 @@ test('o gestor pede os cinco pedidos por concluir mais recentes', async () => {
   assert.match(main(), /Não há pedidos de inspeção por concluir\./);
 });
 
-test('o painel do proprietário mantém a tabela e os separadores, sem o calendário da API', async () => {
-  const fetch = stubApi();
+test('o painel do proprietário mantém a tabela e os separadores, e só pede o calendário ao abri-lo', async () => {
+  const fetch = stubApi({ month: (params) => (params.get('month') === '12' ? december : empty) });
   await mount('proprietario');
 
   const tab = (label) => buttons().find((b) => b.textContent.trim() === label);
   assert.ok(tab('Tabela'));
   assert.equal(urls(fetch, '/api/elevators').length, 1);
+  assert.deepEqual(urls(fetch, '/api/elevators/calendar'), []);
 
   await click(tab('Calendário'));
   assert.ok(document.querySelector('.calendar-grid'));
   await showYear();
   await click(labelled('março de 2026'));
   assert.match(main(), /Sem eventos neste mês\./);
-  assert.deepEqual(urls(fetch, '/api/elevators/calendar'), []);
-  assert.deepEqual(urls(fetch, '/api/elevators/calendar/months'), []);
+  // Nunca pede a lista de elevadores, que tem um limite por página.
+  assert.equal(urls(fetch, '/api/elevators').length, 1);
+});
+
+test('o proprietário vê no calendário as inspeções e os certificados que vêm da API', async () => {
+  const fetch = stubApi();
+  await mount('proprietario');
+  await click(buttons().find((b) => b.textContent.trim() === 'Calendário'));
+
+  assert.deepEqual(urls(fetch, '/api/elevators/calendar'), [
+    '/api/elevators/calendar?month=12&year=2026',
+  ]);
+  // Sem escolher o dia, a lista já tem os eventos todos do mês, por data.
+  assert.equal(events().length, 3);
+  assert.match(events()[0].textContent, /01\.05\.0003 · Fim do certificado/);
+  assert.match(main(), /01\.05\.0001 · Inspeção agendada às 10:30/);
+
+  await showYear();
+  assert.deepEqual(urls(fetch, '/api/elevators/calendar/months'), [
+    '/api/elevators/calendar/months?year=2026',
+  ]);
+  assert.ok(labelled('dezembro de 2026, 152 eventos'));
+});
+
+test('o calendário do proprietário avisa quando não carrega e deixa tentar de novo', async () => {
+  let fail = true;
+  stubApi({ month: () => (fail ? 500 : december) });
+  await mount('proprietario');
+  await click(buttons().find((b) => b.textContent.trim() === 'Calendário'));
+  assert.match(main(), /Não foi possível carregar o calendário/);
+
+  fail = false;
+  await click(buttons().find((b) => b.textContent.trim() === 'Tentar novamente'));
+  assert.equal(events().length, 3);
 });

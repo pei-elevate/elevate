@@ -216,7 +216,7 @@ class CertificateEndOut(OrmSchema):
 
 
 class CalendarMonthOut(OrmSchema):
-    """The events of a month on the manager's calendar (ELEV-85)."""
+    """The events of a month on the dashboard calendar (ELEV-85)."""
 
     inspections: list[CalendarInspectionOut]
     certificates: list[CertificateEndOut]

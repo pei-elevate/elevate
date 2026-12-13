@@ -33,6 +33,7 @@ Viewer = Annotated[
     Depends(require_role(UserRole.OWNER, UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
 ]
 Manager = Annotated[User, Depends(require_role(UserRole.MUNICIPAL_MANAGER))]
+CalendarViewer = Annotated[User, Depends(require_role(UserRole.OWNER, UserRole.MUNICIPAL_MANAGER))]
 Year = Annotated[int, Query(ge=1900, le=2999)]
 
 
@@ -90,18 +91,18 @@ def indicators(db: Db, _: Manager) -> IndicatorsOut:
 
 @router.get("/calendar", response_model=CalendarMonthOut)
 def calendar_month(
-    db: Db, _: Manager, year: Year, month: Annotated[int, Query(ge=1, le=12)]
+    db: Db, user: CalendarViewer, year: Year, month: Annotated[int, Query(ge=1, le=12)]
 ) -> CalendarMonthOut:
     """The scheduled inspections and the certificates that end in a month, for the calendar on
-    the manager's dashboard (ELEV-85)."""
-    calendar = views.calendar_month(db, date(year, month, 1), date.today())
+    the dashboard: the owner's own elevators, or all of them for the manager (ELEV-85)."""
+    calendar = views.calendar_month(db, user, date(year, month, 1), date.today())
     return CalendarMonthOut.model_validate(calendar)
 
 
 @router.get("/calendar/months", response_model=list[CalendarMonthCountsOut])
-def calendar_year(db: Db, _: Manager, year: Year) -> list[views.CalendarMonthCounts]:
+def calendar_year(db: Db, user: CalendarViewer, year: Year) -> list[views.CalendarMonthCounts]:
     """How many events each month of the year has, for the calendar's view of the year."""
-    return views.calendar_year(db, year, date.today())
+    return views.calendar_year(db, user, year, date.today())
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)

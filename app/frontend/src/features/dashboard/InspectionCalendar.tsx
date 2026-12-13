@@ -1,50 +1,32 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarView } from '@/features/dashboard/CalendarView';
-import { ElevatorsState } from '@/features/elevators/ElevatorsState';
-import { listElevators } from '@/features/elevators/api';
-import type { Elevator } from '@/features/elevators/types';
-import type { ListParams } from '@/shared/api/page';
+import { getCalendarMonth, getCalendarYear } from '@/features/dashboard/calendar';
+import { load } from '@/features/elevators/api';
+import { Banner } from '@/shared/ui/Banner';
+import { Button } from '@/shared/ui/Button';
 import type { Role } from '@/shared/auth/roles';
-import { useServerList } from '@/shared/lib/useServerList';
-import { usePrototype } from '@/app/state';
 
-/** Calendário do proprietário: os eventos dos elevadores dados, com os pedidos de exemplo. */
-function InspectionCalendar({
-  items,
+/**
+ * Calendário do painel, com os eventos vindos da API: os de todo o município para o gestor, os
+ * dos próprios elevadores para o proprietário (ELEV-85).
+ */
+export function InspectionCalendar({
+  role,
   month,
   setMonth,
+  dense = false,
 }: {
-  items: Elevator[];
+  role: Role;
   month: string;
   setMonth: (value: string) => void;
+  /** Muitos eventos: ver `CalendarView`. */
+  dense?: boolean;
 }) {
-  const s = usePrototype();
   const [months, setMonths] = useState(false);
-  const all = [
-    ...s.requests
-      .filter((r) => r.status === 'Agendado' && items.some((e) => e.id === r.elevator))
-      .map((r) => ({
-        date: r.scheduled.slice(0, 10),
-        elevator: r.elevator,
-        title: `${r.scope} agendada às ${r.scheduled.slice(11)}`,
-        status: r.status,
-      })),
-    ...items
-      .filter((e) => e.validUntil)
-      .map((e) => ({
-        date: e.validUntil,
-        elevator: e.id,
-        title: 'Fim do certificado',
-        status: e.status,
-      })),
-  ]
-    .map((e) => ({
-      ...e,
-      key: e.date + e.elevator + e.title,
-      address: items.find((i) => i.id === e.elevator)?.address ?? '',
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const of = (value: string) => all.filter((e) => e.date.startsWith(value));
+  const events = usePeriod(role, month.slice(0, 7), getCalendarMonth);
+  // As contagens do ano só são precisas com a vista dos meses aberta.
+  const year = usePeriod(role, months ? month.slice(0, 4) : '', getCalendarYear);
+  const current = months ? year : events;
 
   return (
     <CalendarView
@@ -52,32 +34,54 @@ function InspectionCalendar({
       setMonth={setMonth}
       months={months}
       setMonths={setMonths}
-      events={of(month.slice(0, 7))}
-      marksOf={(value) => ({ count: of(value).length, statuses: of(value).map((e) => e.status) })}
+      events={events.data ?? []}
+      marksOf={(value) => year.data?.[value] ?? { count: 0, statuses: [] }}
+      dense={dense}
+      state={
+        current.error ? (
+          <Banner
+            tone="warning"
+            action={<Button onClick={current.reload}>Tentar novamente</Button>}
+          >
+            Não foi possível carregar o calendário.
+          </Banner>
+        ) : (
+          !current.data && <p role="status">A carregar calendário…</p>
+        )
+      }
     />
   );
 }
 
-// Todos os elevadores do proprietário (o servidor dá até 100 por página), os primeiros a vencer
-// à frente.
-const calendarOptions = { inUrl: false, size: 100, fixed: { sort: 'valid_until', dir: 'asc' } };
+/**
+ * Pede os dados de um período (mês ou ano) sempre que ele muda; vazio, não pede nada. Guardados
+ * com o período, para nunca mostrar os de outro enquanto os novos carregam.
+ */
+function usePeriod<T>(
+  role: Role,
+  period: string,
+  fetcher: (role: Role, period: string) => Promise<T>,
+) {
+  const [saved, setSaved] = useState<{ period: string; data?: T; error?: boolean } | null>(null);
+  const [reloads, setReloads] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloads é o gatilho para voltar a pedir depois de um erro
+  useEffect(() => {
+    if (!period) return;
 
-/** O calendário do proprietário, com os eventos de todos os elevadores dele. */
-export function OwnerCalendar({
-  role,
-  month,
-  setMonth,
-}: {
-  role: Role;
-  month: string;
-  setMonth: (value: string) => void;
-}) {
-  const list = useServerList(
-    (params: ListParams, signal: AbortSignal) => listElevators(role, params, signal),
-    calendarOptions,
-  );
+    return load(
+      () => fetcher(role, period),
+      (data) => setSaved({ period, data }),
+      () => setSaved({ period, error: true }),
+    );
+  }, [role, period, fetcher, reloads]);
+  const current = saved?.period === period ? saved : null;
 
-  if (!list.items || list.error) return <ElevatorsState error={list.error} onRetry={list.reload} />;
-
-  return <InspectionCalendar items={list.items} month={month} setMonth={setMonth} />;
+  return {
+    data: current?.data,
+    error: current?.error ?? false,
+    reload: () => {
+      setSaved(null);
+      setReloads((n) => n + 1);
+    },
+  };
 }

@@ -1,4 +1,4 @@
-"""The inspection calendar on the manager's dashboard (ELEV-85)."""
+"""The inspection calendar on the dashboards of the manager and the owner (ELEV-85)."""
 
 from datetime import date, datetime, timedelta
 
@@ -19,6 +19,7 @@ from api.inspections.models import (
 
 URL = "/api/elevators/calendar"
 MANAGER = {"X-User-Id": "manager"}
+OWNER = {"X-User-Id": "owner"}
 TODAY = date(2026, 12, 13)
 
 
@@ -31,16 +32,25 @@ class Town:
         self.maintenance = MaintenanceCompany(name="Elevar, Lda.", email="elevar@ex.pt")
         self.company = InspectionCompany(name="Inspeave, Lda.", contract_start=date(2020, 1, 1))
         db.add_all([self.owner, self.maintenance, self.company])
+        db.flush()
+        self.users: dict[UserRole, User] = {}
         for role in UserRole:
             external_id = "manager" if role == UserRole.MUNICIPAL_MANAGER else role.value
-            db.add(User(external_id=external_id, name="n", email=f"{external_id}@ex.pt", role=role))
+            user = User(external_id=external_id, name="n", email=f"{external_id}@ex.pt", role=role)
+            if role == UserRole.OWNER:
+                user.owner_id = self.owner.id
+            self.users[role] = user
+        db.add_all(self.users.values())
         db.flush()
+        self.manager = self.users[UserRole.MUNICIPAL_MANAGER]
         self.requests = 0
 
-    def elevator(self, reference: str, status=RegistrationStatus.APPROVED) -> Elevator:
+    def elevator(
+        self, reference: str, status=RegistrationStatus.APPROVED, owner: Owner | None = None
+    ) -> Elevator:
         elevator = Elevator(
             internal_reference=reference,
-            owner_id=self.owner.id,
+            owner_id=(owner or self.owner).id,
             maintenance_company_id=self.maintenance.id,
             address=f"Rua {reference}",
             postal_code="3810-000",
@@ -97,8 +107,8 @@ def town(db: Session) -> Town:
     return Town(db)
 
 
-def get_month(client: TestClient, year: int, month: int) -> dict:
-    response = client.get(URL, params={"year": year, "month": month}, headers=MANAGER)
+def get_month(client: TestClient, year: int, month: int, headers=MANAGER) -> dict:
+    response = client.get(URL, params={"year": year, "month": month}, headers=headers)
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -163,7 +173,7 @@ def test_only_the_last_inspection_gives_the_certificate(db: Session, town: Town)
     town.certificate(failed, date(2026, 12, 20), performed=date(2024, 12, 20))
     town.certificate(failed, None, date(2026, 12, 2), InspectionResult.FAILED)
 
-    assert views.calendar_month(db, date(2026, 12, 1), TODAY).certificates == []
+    assert views.calendar_month(db, town.manager, date(2026, 12, 1), TODAY).certificates == []
 
 
 def test_elevators_not_approved_are_left_out(db: Session, town: Town):
@@ -171,16 +181,16 @@ def test_elevators_not_approved_are_left_out(db: Session, town: Town):
     town.request(pending, datetime(2026, 12, 5, 10))
     town.certificate(pending, date(2026, 12, 20))
 
-    calendar = views.calendar_month(db, date(2026, 12, 1), TODAY)
+    calendar = views.calendar_month(db, town.manager, date(2026, 12, 1), TODAY)
     assert (calendar.inspections, calendar.certificates) == ([], [])
-    assert all(not m.scheduled for m in views.calendar_year(db, 2026, TODAY))
+    assert all(not m.scheduled for m in views.calendar_year(db, town.manager, 2026, TODAY))
 
 
 def test_the_status_depends_on_today(db: Session, town: Town):
     for reference, days in (("01.05.0001", -1), ("01.05.0002", 0), ("01.05.0003", 1)):
         town.certificate(town.elevator(reference), TODAY + timedelta(days=days))
 
-    calendar = views.calendar_month(db, date(2026, 12, 1), TODAY)
+    calendar = views.calendar_month(db, town.manager, date(2026, 12, 1), TODAY)
     assert [c.certificate_status.value for c in calendar.certificates] == [
         "overdue",
         "due_soon",
@@ -198,10 +208,10 @@ def test_the_year_counts_match_the_months(db: Session, town: Town):
     ):
         town.certificate(town.elevator(f"02.01.000{n}"), end)
 
-    year = views.calendar_year(db, 2026, TODAY)
+    year = views.calendar_year(db, town.manager, 2026, TODAY)
     assert [m.month for m in year] == list(range(1, 13))
     for m in year:
-        calendar = views.calendar_month(db, date(2026, m.month, 1), TODAY)
+        calendar = views.calendar_month(db, town.manager, date(2026, m.month, 1), TODAY)
         assert m.scheduled == len(calendar.inspections)
         assert sum(m.certificates.values()) == len(calendar.certificates)
     assert (year[0].scheduled, year[0].certificates) == (1, {})
@@ -218,9 +228,56 @@ def test_the_year_endpoint(client: TestClient, town: Town):
     assert response.json()[2] == {"month": 3, "scheduled": 1, "certificates": {}}
 
 
-@pytest.mark.parametrize("user", ["owner", "maintenance", "urban_planning", "inspection"])
+def test_the_owner_only_sees_the_events_of_their_elevators(
+    client: TestClient, db: Session, town: Town
+):
+    other = Owner(name="Condomínio Sal", nif="900000002", email="sal@ex.pt")
+    db.add(other)
+    db.flush()
+    own = town.elevator("01.05.0001")
+    foreign = town.elevator("01.05.0002", owner=other)
+    year = date.today().year + 2
+    scheduled = town.request(own, datetime(year, 3, 5, 10))
+    town.request(foreign, datetime(year, 3, 6, 10))
+    town.certificate(own, date(year, 3, 20))
+    town.certificate(foreign, date(year, 3, 21))
+
+    body = get_month(client, year, 3, OWNER)
+    assert [i["request_id"] for i in body["inspections"]] == [scheduled.id]
+    assert [c["elevator"]["id"] for c in body["certificates"]] == [own.id]
+    months = client.get(f"{URL}/months", params={"year": year}, headers=OWNER)
+    assert months.status_code == 200, months.text
+    assert months.json()[2] == {"month": 3, "scheduled": 1, "certificates": {"valid": 1}}
+
+    # The manager still sees both.
+    everything = get_month(client, year, 3)
+    assert (len(everything["inspections"]), len(everything["certificates"])) == (2, 2)
+
+
+def test_an_owner_without_owner_record_sees_no_events(client: TestClient, db: Session, town: Town):
+    town.users[UserRole.OWNER].owner_id = None
+    db.flush()
+    elevator = town.elevator("01.05.0001")
+    town.request(elevator, datetime(2026, 12, 5, 10))
+    town.certificate(elevator, date(2026, 12, 20))
+
+    assert get_month(client, 2026, 12, OWNER) == {"inspections": [], "certificates": []}
+    months = client.get(f"{URL}/months", params={"year": 2026}, headers=OWNER).json()
+    assert months == [{"month": m, "scheduled": 0, "certificates": {}} for m in range(1, 13)]
+
+
+def test_more_than_a_page_of_elevators(client: TestClient, town: Town):
+    """The list of elevators stops at 100 a page; the calendar does not."""
+    end = date(date.today().year + 2, 3, 20)
+    for n in range(101):
+        town.certificate(town.elevator(f"01.05.{n:04}"), end)
+
+    assert len(get_month(client, end.year, 3, OWNER)["certificates"]) == 101
+
+
+@pytest.mark.parametrize("user", ["maintenance", "urban_planning", "inspection"])
 @pytest.mark.parametrize("path", ["?year=2026&month=12", "/months?year=2026"])
-def test_only_for_the_manager(client: TestClient, town: Town, user, path):
+def test_only_for_the_manager_and_the_owner(client: TestClient, town: Town, user, path):
     assert client.get(f"{URL}{path}", headers={"X-User-Id": user}).status_code == 403
 
 

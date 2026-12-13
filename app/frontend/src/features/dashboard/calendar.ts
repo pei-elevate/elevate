@@ -29,7 +29,7 @@ interface ApiCalendarElevator {
   address: string;
 }
 
-/** Eventos de um mês em todo o município (`CalendarMonthOut`). */
+/** Eventos de um mês, dos elevadores que o perfil vê (`CalendarMonthOut`). */
 interface ApiCalendarMonth {
   inspections: {
     request_id: number;

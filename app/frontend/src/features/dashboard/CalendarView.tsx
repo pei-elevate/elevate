@@ -8,8 +8,8 @@ import { Empty } from '@/shared/ui/Empty';
 import { PAGE_SIZE, Pagination, usePagination } from '@/shared/ui/Pagination';
 
 /**
- * Calendário de um mês, com os eventos por baixo, e a vista dos meses do ano. Só desenha: quem
- * o usa diz de onde vêm os eventos (`InspectionCalendar` e `MunicipalCalendar`).
+ * Calendário de um mês, com os eventos por baixo, e a vista dos meses do ano. Só desenha: os
+ * eventos vêm do `InspectionCalendar`.
  */
 export function CalendarView({
   month,

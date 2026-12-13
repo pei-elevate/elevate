@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { OwnerCalendar } from '@/features/dashboard/InspectionCalendar';
+import { InspectionCalendar } from '@/features/dashboard/InspectionCalendar';
 import { MaintenanceDashboard } from '@/features/dashboard/MaintenanceDashboard';
-import { MunicipalCalendar } from '@/features/dashboard/MunicipalCalendar';
 import { getIndicators, load } from '@/features/elevators/api';
 import type { Indicators } from '@/features/elevators/api';
 import { RequestCard } from '@/features/dashboard/RequestCard';
@@ -96,7 +95,7 @@ function ManagerDashboard() {
         />
       </section>
       <Panel title="Calendário">
-        <MunicipalCalendar role={role} month={month} setMonth={setMonth} />
+        <InspectionCalendar role={role} month={month} setMonth={setMonth} dense />
       </Panel>
       <RecentRequests />
     </>
@@ -153,7 +152,7 @@ function OwnerDashboard() {
         }
       >
         {view === 'Calendário' ? (
-          <OwnerCalendar role={role} month={month} setMonth={setMonth} />
+          <InspectionCalendar role={role} month={month} setMonth={setMonth} />
         ) : (
           <UrgentElevators role={role} />
         )}
