@@ -176,13 +176,13 @@ const filterOptions = {
     { id: 2, name: 'Ascende, Lda.' },
     { id: 1, name: 'Elevar, Lda.' },
   ],
-  years: [2026, 2024],
 };
 
 const api = {
   '/elevators': list,
   '/elevators/counts': countsOf(list),
   '/elevators/filters': filterOptions,
+  '/elevators/calendar': { inspections: [], certificates: [] },
   '/elevators/indicators': { pending_validations: 0, urgent_notices: 0, overdue_inspections: 0 },
   '/elevators/1': detail,
   '/elevators/1/inspections': inspections,
@@ -251,11 +251,13 @@ test('o painel do proprietário conta os elevadores da API', async () => {
   assert.match(main(), /Elevadores registados2/);
   assert.match(main(), /A vencer1/);
   assert.match(main(), /01\.05\.0231/);
+  // Sem o aviso de demonstração, que aparecia a todos os proprietários.
+  assert.doesNotMatch(main(), /Inspeção a vencer|Ver aviso/);
 });
 
-test('o painel do gestor mostra o erro da lista', async () => {
+test('o painel do proprietário mostra o erro da lista', async () => {
   stubApi({ ...api, '/elevators': 500 });
-  await mount('gestor', '/painel');
+  await mount('proprietario', '/painel');
 
   assert.match(main(), /Não foi possível carregar os elevadores\./);
 });
@@ -302,7 +304,7 @@ test('sem os indicadores, os cartões do gestor mostram um traço', async () => 
 
 test('a EMA vê as métricas da sua lista', async () => {
   stubApi(api);
-  await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
 
   assert.match(main(), /Elevadores2/);
   assert.match(main(), /Reprovados1/);
@@ -342,7 +344,11 @@ test('os filtros do gestor seguem para a API', async () => {
   });
   const { router } = await mount('gestor', '/cadastro');
 
-  assert.match(main(), /2024\/0611/);
+  const headers = [...document.querySelectorAll('main th')].map((th) => th.textContent.trim());
+  assert.ok(headers.some((h) => h.startsWith('Válido até')));
+  assert.ok(!headers.some((h) => /Processo|Âmbito/.test(h)));
+  assert.match(main(), /12\/12\/2026/);
+  assert.doesNotMatch(main(), /2024\/0611/);
   // As opções vêm do endpoint dos filtros, e não da página carregada.
   const parishes = [...document.querySelectorAll('label.filter')]
     .find((l) => l.textContent.startsWith('Freguesia'))
@@ -358,15 +364,12 @@ test('os filtros do gestor seguem para a API', async () => {
   await settle();
   choose('Empresa', '2');
   await settle();
-  choose('Ano', '2024');
-  await settle();
 
   const last = listCalls(fetch).at(-1);
   assert.equal(last.get('status'), 'failed');
   assert.equal(last.get('parish'), 'Esgueira');
   assert.equal(last.get('company'), '2');
-  assert.equal(last.get('year'), '2024');
-  assert.equal(router.state.location.search, '?status=failed&parish=Esgueira&company=2&year=2024');
+  assert.equal(router.state.location.search, '?status=failed&parish=Esgueira&company=2');
   // Continua no ecrã do gestor (o perfil não se perde ao mudar o URL).
   assert.match(main(), /Elevadores registados/);
 
@@ -416,12 +419,22 @@ test('as métricas da EMA vêm das contagens', async () => {
       by_status: { valid: 30, due_soon: 4, overdue: 2, failed: 3, not_inspected: 1 },
     },
   });
-  await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
 
   assert.match(main(), /Elevadores40/);
   assert.match(main(), /A vencer4/);
   assert.match(main(), /Em atraso2/);
   assert.match(main(), /Reprovados3/);
+});
+
+test('o filtro do ano do processo já não existe, nem por um endereço antigo', async () => {
+  const fetch = stubApi(api);
+  await mount('gestor', '/cadastro?year=2024&status=failed');
+
+  const filters = [...document.querySelectorAll('label.filter')].map((l) => l.textContent);
+  assert.ok(!filters.some((label) => label.startsWith('Ano')));
+  assert.equal(listCalls(fetch)[0].get('year'), null);
+  assert.equal(listCalls(fetch)[0].get('status'), 'failed');
 });
 
 test('os filtros vêm do URL ao abrir a página', async () => {
@@ -561,7 +574,7 @@ const sectionTitles = () =>
 
 for (const [role, path, menu] of [
   ['proprietario', '/detalhes/1', 'Os meus elevadores'],
-  ['manutencao', '/detalhes/1', 'Painel geral'],
+  ['manutencao', '/detalhes/1', 'Elevadores registados'],
   ['gestor', '/historico/1', 'Elevadores registados'],
 ]) {
   test(`«Ver todos os dados» abre uma página com endereço (${role})`, async () => {
@@ -780,18 +793,16 @@ test('a referência num pedido abre a ficha pelo id da API', async () => {
   assert.equal(router.state.location.pathname, '/historico/5');
 });
 
-test('o painel do gestor pede só cinco elevadores e as contagens', async () => {
+test('o painel do gestor pede as contagens, sem a lista dos elevadores', async () => {
   const fetch = stubApi(api);
   await mount('gestor', '/painel');
 
-  const lists = listCalls(fetch);
-  assert.equal(lists.length, 1);
-  assert.equal(lists[0].get('size'), '5');
+  assert.equal(listCalls(fetch).length, 0);
   assert.ok(fetch.mock.calls.some(([url]) => url === '/api/elevators/counts'));
   assert.match(main(), /Inspeções reprovadas1/);
 });
 
-test('o painel do proprietário pagina no servidor e conta pelo servidor', async () => {
+test('o painel do proprietário pede os cinco mais urgentes e conta pelo servidor', async () => {
   const fetch = stubApi({
     ...api,
     '/elevators/counts': { ...countsOf(list), total: 12 },
@@ -799,7 +810,16 @@ test('o painel do proprietário pagina no servidor e conta pelo servidor', async
   await mount('proprietario', '/painel');
 
   assert.match(main(), /Elevadores registados12/);
-  assert.equal(listCalls(fetch).at(-1).get('size'), '10');
+  assert.equal(listCalls(fetch).length, 1);
+  assert.equal(listCalls(fetch)[0].get('size'), '5');
+  assert.equal(listCalls(fetch)[0].get('sort'), 'urgency');
+  // A lista completa, por páginas, está em «Os meus elevadores».
+  assert.equal(document.querySelector('.pagination'), null);
+
+  // O calendário pede os eventos do mês, e não a lista de elevadores, que tem um limite.
+  await click('Calendário');
+  assert.equal(listCalls(fetch).length, 1);
+  assert.ok(fetch.mock.calls.some(([url]) => String(url).startsWith('/api/elevators/calendar?')));
 });
 
 test('as reprovadas abrem a ficha sem procurar o elevador: o id vem na lista', async () => {

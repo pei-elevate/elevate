@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from sqlalchemy import (
@@ -143,10 +143,6 @@ class ElevatorListing:
     @property
     def valid_until(self) -> ColumnElement[date | None]:
         return self.last_inspection.c.valid_until
-
-    @property
-    def submitted_at(self) -> ColumnElement[datetime | None]:
-        return self.latest_request.c.submitted_at
 
     @property
     def process_number(self) -> ColumnElement[str | None]:

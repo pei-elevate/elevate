@@ -175,12 +175,12 @@ test('a empresa de manutenção submete um registo novo', async () => {
   await fillValidRegistration();
   await submit();
 
-  // O resultado abre por cima do formulário; fechá-lo com a cruz volta à lista.
+  // O resultado abre por cima do formulário; fechá-lo com a cruz volta ao painel.
   await until(() => assert.equal(dialogTitle(), 'Registo submetido'));
   assert.match(dialogBody(), /Registo submetido\. Aguarda validação municipal\./);
   assert.equal(router.state.location.pathname, '/registar');
   await act(async () => container.querySelector('.close-dialog').click());
-  await until(() => assert.equal(router.state.location.pathname, '/elevadores'));
+  await until(() => assert.equal(router.state.location.pathname, '/painel'));
   const [[url, init]] = saves(fetch);
   assert.equal(url, '/api/registrations');
   assert.equal(init.method, 'POST');
@@ -227,9 +227,9 @@ test('outro erro da API aparece num alerta acima do formulário', async () => {
   );
 });
 
-test('a lista mostra os registos submetidos e o motivo da rejeição', async () => {
+test('o painel mostra os registos submetidos e o motivo da rejeição', async () => {
   stubApi({ submitted: [registration(7, 'rejected'), registration(8, 'pending_approval')] });
-  const router = await mount('/elevadores');
+  const router = await mount('/painel');
 
   await until(() => assert.match(text(), /Registos submetidos/));
   assert.match(text(), /Rua do Gravito 7.*Rejeitado.*Falta o contrato de manutenção\./);
@@ -275,7 +275,7 @@ test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
       .find((b) => b.textContent === 'Fechar')
       .click(),
   );
-  await until(() => assert.equal(router.state.location.pathname, '/elevadores'));
+  await until(() => assert.equal(router.state.location.pathname, '/painel'));
   const [[url, init]] = saves(fetch);
   assert.equal(url, '/api/registrations/7');
   assert.equal(init.method, 'PUT');
