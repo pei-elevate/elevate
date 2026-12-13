@@ -465,10 +465,6 @@ test('a ficha do gestor mostra os dados, as inspeções e os avisos', async () =
   assert.match(main(), /2024\/0611/);
   assert.match(main(), /Inspeave, Lda\./);
 
-  await click('Ver todos os dados');
-  assert.match(dialog(), /Dados do elevador 01\.05\.0079/);
-  assert.match(dialog(), /900000001/);
-
   await click('Descarregar relatório 2024/0611');
   assert.match(dialog(), /Relatório — 2024\/0611/);
 
@@ -537,6 +533,170 @@ test('um histórico que falha mostra o erro dentro da tabela', async () => {
   fail = false;
   await click('Tentar de novo');
   assert.match(main(), /2024\/0611/);
+});
+
+// «Ver todos os dados» numa página própria (ELEV-86).
+
+const permit = {
+  id: 3,
+  permit_number: '104/2026',
+  permit_date: '2026-09-24',
+  address: 'Rua de Viseu 12',
+  num_elevators: 1,
+};
+
+/** Carrega num botão do caminho do topo (o menu tem botões com o mesmo texto). */
+async function crumb(label) {
+  const button = [...document.querySelectorAll('.breadcrumb button')].find(
+    (b) => b.textContent.trim() === label,
+  );
+  assert.ok(button, `«${label}» em falta no caminho`);
+  act(() => button.click());
+  await settle();
+}
+
+/** Títulos das secções da página, pela ordem. */
+const sectionTitles = () =>
+  [...document.querySelectorAll('main .panel-heading h2')].map((h) => h.textContent);
+
+for (const [role, path] of [
+  ['proprietario', '/detalhes/1'],
+  ['manutencao', '/detalhes/1'],
+  ['gestor', '/historico/1'],
+]) {
+  test(`«Ver todos os dados» abre uma página com endereço (${role})`, async () => {
+    stubApi(api);
+    const { router } = await mount(role, path);
+
+    await click('Ver todos os dados');
+    assert.equal(router.state.location.pathname, '/dados/1');
+    assert.equal(document.querySelector('dialog').open, false);
+    assert.match(main(), /Dados do elevador 01\.05\.0079/);
+    assert.deepEqual(sectionTitles(), [
+      'Elevador',
+      'Proprietário',
+      'Manutenção',
+      'Inspeção',
+      'Registo',
+    ]);
+    // O menu continua na lista de elevadores.
+    assert.ok(document.querySelector('.nav-item.active'));
+  });
+}
+
+test('a página dos dados mostra todos os campos e o alvará do gestor', async () => {
+  stubApi({ ...api, '/elevators/1': { ...detail, equipment_type: 'goods_lift', permit } });
+  await mount('gestor', '/dados/1');
+
+  for (const text of [
+    'Monta-cargas',
+    'DGE-10079',
+    'Condomínio',
+    '900000001',
+    'geral@elevar.pt',
+    'Inspeave, Lda.',
+    'Aprovada',
+    '12/12/2026',
+    '104/2026 · 24/09/2026',
+  ])
+    assert.ok(main().includes(text), text);
+  assert.match(main(), /Alvará/);
+});
+
+test('sem alvará na resposta, a página não mostra a linha do alvará', async () => {
+  stubApi(api);
+  await mount('proprietario', '/dados/1');
+
+  assert.match(main(), /Data de registo/);
+  assert.doesNotMatch(main(), /Alvará/);
+});
+
+test('sem empresa de inspeção nem inspeções, a página mostra traços', async () => {
+  stubApi({
+    ...api,
+    '/elevators/1': {
+      ...detail,
+      inspection_company: null,
+      last_inspection: null,
+      valid_until: null,
+    },
+  });
+  await mount('gestor', '/dados/1');
+
+  const html = document.querySelector('main').innerHTML;
+  assert.match(html, /Por atribuir/);
+  assert.match(html, /<dt>Resultado<\/dt><dd>—<\/dd>/);
+  assert.match(html, /<dt>Telefone<\/dt><dd>—<\/dd>/);
+});
+
+test('voltar na página dos dados regressa à ficha', async () => {
+  stubApi(api);
+  const { router } = await mount('gestor', '/historico/1');
+
+  await click('Ver todos os dados');
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/historico/1');
+  assert.match(main(), /Referência interna01\.05\.0079/);
+});
+
+test('aberta pelo endereço, a página dos dados volta à ficha e à lista', async () => {
+  stubApi(api);
+  const { router } = await mount('proprietario', '/dados/1');
+
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/detalhes/1');
+
+  await click('Ver todos os dados');
+  await crumb('01.05.0079');
+  assert.equal(router.state.location.pathname, '/detalhes/1');
+
+  await click('Ver todos os dados');
+  await crumb('Os meus elevadores');
+  assert.equal(router.state.location.pathname, '/elevadores');
+});
+
+test('a página dos dados mantém a origem da ficha', async () => {
+  stubApi(api);
+  const { router } = await mount('proprietario', '/painel');
+
+  await click('Consultar 01.05.0079');
+  await click('Ver todos os dados');
+  assert.equal(router.state.location.pathname, '/dados/1');
+  // O caminho do topo volta ao painel, de onde se veio, e a ficha continua a sabê-lo.
+  await crumb('01.05.0079');
+  assert.match(document.querySelector('.breadcrumb').textContent, /Painel geral/);
+  await click('Ver todos os dados');
+  await crumb('Painel geral');
+  assert.equal(router.state.location.pathname, '/painel');
+});
+
+test('uma página dos dados que a API não encontra', async () => {
+  stubApi({ ...api, '/elevators/1': 404 });
+  await mount('gestor', '/dados/1');
+
+  assert.match(main(), /Elevador não encontrado/);
+  await click('Voltar aos elevadores');
+  assert.match(main(), /Elevadores registados/);
+});
+
+test('um id que não é da API nem chega a ser pedido', async () => {
+  const fetch = stubApi(api);
+  await mount('proprietario', '/dados/abc');
+
+  assert.match(main(), /Elevador não encontrado/);
+  assert.ok(!fetch.mock.calls.some(([url]) => String(url).includes('/elevators/abc')));
+});
+
+test('uma página dos dados que falha mostra o erro e volta a tentar', async () => {
+  let fail = true;
+  stubApi({ ...api, '/elevators/1': () => (fail ? 500 : detail) });
+  await mount('manutencao', '/dados/1');
+
+  assert.match(main(), /A carregar elevador…/);
+  assert.match(main(), /Não foi possível carregar o elevador\./);
+  fail = false;
+  await click('Tentar de novo');
+  assert.match(main(), /Dados do elevador 01\.05\.0079/);
 });
 
 test('as reprovadas e os pedidos abrem a ficha pelo id da API', async () => {

@@ -2,12 +2,14 @@ import type { ApiElevator } from '@/features/elevators/api';
 import { equipmentLabels, ownerTypeLabels } from '@/features/elevators/api';
 import { results } from '@/features/inspections/api';
 import { formatDate } from '@/shared/lib/dates';
-import { Summary } from '@/shared/ui/Summary';
 
-// Janela «Ver todos os dados» da ficha do elevador. Os campos vazios aparecem como «—»
+/** Secção da página «Ver todos os dados»: título e pares campo/valor. */
+export type DataSection = [string, [string, string][]];
+
+// Secções da página «Ver todos os dados» do elevador. Os campos vazios aparecem como «—»
 // (o Summary trata disso). O alvará só vem da API para o gestor.
-export function elevatorDataModal(a: ApiElevator) {
-  const sections: [string, [string, string][]][] = [
+export function elevatorDataSections(a: ApiElevator): DataSection[] {
+  return [
     [
       'Elevador',
       [
@@ -60,18 +62,4 @@ export function elevatorDataModal(a: ApiElevator) {
       ],
     ],
   ];
-
-  return {
-    title: `Dados do elevador ${a.internal_reference}`,
-    body: (
-      <>
-        {sections.map(([title, items]) => (
-          <section key={title}>
-            <h3>{title}</h3>
-            <Summary items={items} />
-          </section>
-        ))}
-      </>
-    ),
-  };
 }

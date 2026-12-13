@@ -56,6 +56,7 @@ Path each profile uses to open each page. An empty cell means the profile does n
 | `dashboard/DashboardPage.tsx` | `/painel` | | | `/painel` | |
 | `elevators/ElevatorsPage.tsx` | `/elevadores` | `/elevadores` | | `/cadastro` | |
 | `elevators/ElevatorDetailsPage.tsx` | `/detalhes/:id` | `/detalhes/:id` | | `/historico/:id` | `/detalhes/:id` |
+| `elevators/ElevatorDataPage.tsx` | `/dados/:id` | `/dados/:id` | | `/dados/:id` | |
 | `elevators/RegisterElevatorForm.tsx` | | `/registar`, `/registar/:id` | | | |
 | `elevators/ValidateRegistrationPage.tsx` | | | | `/validacoes` | |
 | `permits/PermitsPage.tsx` | | | `/avisos` | `/nao-registados` | |

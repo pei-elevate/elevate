@@ -1,19 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   getElevator,
   listElevatorInspections,
   listElevatorNotices,
-  load,
   toElevator,
   toInspectionRow,
   toNotice,
 } from '@/features/elevators/api';
-import { elevatorDataModal } from '@/features/elevators/elevatorDataModal';
+import { listLabel, listPage } from '@/features/elevators/links';
 import type { Elevator } from '@/features/elevators/types';
 import { noticeModal } from '@/features/notices/noticeModal';
 import { sendManualNotice } from '@/features/notices/rules';
-import { ApiError } from '@/shared/api/client';
-import type { Role } from '@/shared/auth/roles';
 import { formatDate } from '@/shared/lib/dates';
 import { Banner } from '@/shared/ui/Banner';
 import { Badge } from '@/shared/ui/Badge';
@@ -28,38 +25,8 @@ import { Summary } from '@/shared/ui/Summary';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
-
-type LoadError = 'not_found' | 'failed' | null;
-
-/**
- * Pede um recurso do elevador `key` e guarda-o, com o erro (404 → «não encontrado»).
- * Com `key` null não faz pedido. `fetcher` tem de ser estável (uma função do módulo).
- */
-function useElevatorResource<T>(
-  fetcher: (role: Role, id: number) => Promise<T>,
-  role: Role,
-  key: number | null,
-) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<LoadError>(null);
-  const [reloads, setReloads] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reloads é um gatilho, para tentar de novo
-  useEffect(() => {
-    if (key === null) return;
-
-    setData(null);
-    setError(null);
-
-    return load(
-      () => fetcher(role, key),
-      (value) => setData(() => value),
-      (e) => setError(e instanceof ApiError && e.status === 404 ? 'not_found' : 'failed'),
-    );
-  }, [fetcher, role, key, reloads]);
-
-  return { data, error, retry: () => setReloads((n) => n + 1) };
-}
+import { elevatorKey, useElevatorResource } from '@/features/elevators/useElevatorResource';
+import type { LoadError } from '@/features/elevators/useElevatorResource';
 
 // Linha da tabela enquanto o histórico carrega ou quando falhou.
 function HistoryState({
@@ -91,7 +58,7 @@ export function ElevatorDetailsPage() {
   const download = useReportDownload();
   const role = s.route.role;
   // O URL leva o id numérico da API; outro valor nem chega a ser pedido.
-  const key = /^\d+$/.test(s.route.id) ? Number(s.route.id) : null;
+  const key = elevatorKey(s.route.id);
   const manager = role === 'gestor',
     owner = role === 'proprietario';
   const detail = useElevatorResource(getElevator, role, key);
@@ -99,7 +66,7 @@ export function ElevatorDetailsPage() {
   // A vista da EMA não tem o separador de avisos.
   const apiNotices = useElevatorResource(listElevatorNotices, role, manager || owner ? key : null);
   const [tab, setTab] = useState('Inspeções');
-  const back = () => s.go(manager ? 'cadastro' : 'elevadores');
+  const back = () => s.go(listPage(role));
 
   if (key === null || detail.error === 'not_found')
     return (
@@ -279,15 +246,7 @@ export function ElevatorDetailsPage() {
         {s.origin ? (
           <button onClick={() => s.go(s.origin!.page)}>{s.origin.label}</button>
         ) : (
-          <button onClick={back}>
-            {manager
-              ? 'Elevadores registados'
-              : s.route.role === 'manutencao'
-                ? 'Painel geral'
-                : owner
-                  ? 'Os meus elevadores'
-                  : 'Elevadores'}
-          </button>
+          <button onClick={back}>{listLabel(role)}</button>
         )}
         <span>/</span>
         <span>{e.id}</span>
@@ -296,7 +255,7 @@ export function ElevatorDetailsPage() {
         title={`Elevador ${e.id}`}
         description={`${e.owner} · ${e.address}, Aveiro`}
         status={e.status}
-        onBack={() => s.back(s.origin?.page || (manager ? 'cadastro' : 'elevadores'))}
+        onBack={() => s.back(s.origin?.page || listPage(role))}
         action={
           manager && (
             <Button className="primary" onClick={() => sendNotice(e)}>
@@ -308,7 +267,10 @@ export function ElevatorDetailsPage() {
       <Panel
         title={manager || owner ? 'Elevador' : undefined}
         tools={
-          <Button onClick={() => s.setModal(elevatorDataModal(data))}>Ver todos os dados</Button>
+          // Página própria (ELEV-86); a origem segue, para o caminho do topo e para voltar.
+          <Button onClick={() => s.go('dados', s.route.id, role, s.origin)}>
+            Ver todos os dados
+          </Button>
         }
       >
         <Summary

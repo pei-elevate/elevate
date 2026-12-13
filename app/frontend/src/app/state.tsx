@@ -328,9 +328,10 @@ function useModel(initialRole: Role) {
     navigate(`/${page}${id ? `/${encodeURIComponent(id)}` : ''}`, { state: { role } });
   }
 
-  function back(fallback: string) {
+  /** Volta à entrada anterior do histórico; sem ela (endereço aberto à mão), vai para `fallback`. */
+  function back(fallback: string, id = '') {
     if (from.current) navigate(-1);
-    else go(fallback);
+    else go(fallback, id);
   }
 
   function notify(text: string) {

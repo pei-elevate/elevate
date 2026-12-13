@@ -4,7 +4,6 @@ import { renderToString } from 'react-dom/server';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { test } from 'vitest';
 import { createRoutes } from '@/app/App';
-import { elevatorDataModal } from '@/features/elevators/elevatorDataModal';
 import { toElevator } from '@/features/elevators/api';
 import { noticeModal } from '@/features/notices/noticeModal';
 
@@ -49,49 +48,6 @@ function render(role, path) {
   const router = createMemoryRouter(createRoutes(role), { initialEntries: [path] });
   return renderToString(createElement(RouterProvider, { router }));
 }
-
-test('o modal mostra todos os dados agrupados', () => {
-  const modal = elevatorDataModal(apiElevator(), 'gestor');
-  const html = renderToString(modal.body);
-
-  assert.equal(modal.title, 'Dados do elevador 01.05.0079');
-  for (const text of [
-    'Elevador',
-    'Proprietário',
-    'Manutenção',
-    'Inspeção',
-    'Registo',
-    'Monta-cargas',
-    'DGE-10079',
-    'Condomínio',
-    '900000001',
-    'geral@elevar.pt',
-    'Inspeave, Lda.',
-    'Aprovada',
-    '03/03/2027',
-    'Alvará',
-    '104/2026 · 24/09/2026',
-  ])
-    assert.match(html, new RegExp(text), text);
-});
-
-test('sem alvará, o modal não mostra a linha do alvará', () => {
-  const html = renderToString(
-    elevatorDataModal(apiElevator({ permit: null }), 'proprietario').body,
-  );
-  assert.doesNotMatch(html, /Alvará/);
-});
-
-test('sem empresa de inspeção nem inspeções, o modal mostra traços', () => {
-  const html = renderToString(
-    elevatorDataModal(
-      apiElevator({ inspection_company: null, last_inspection: null, valid_until: null }),
-      'gestor',
-    ).body,
-  );
-  assert.match(html, /Por atribuir/);
-  assert.match(html, /<dt>Resultado<\/dt><dd>—<\/dd>/);
-});
 
 test('o ofício usa o corpo guardado', () => {
   const elevator = toElevator(apiElevator());
