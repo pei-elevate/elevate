@@ -240,7 +240,15 @@ test('a lista mostra os registos submetidos e o motivo da rejeição', async () 
 });
 
 test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
-  const fetch = stubApi({ submitted: [registration(7, 'rejected')], saveStatus: 200 });
+  const submitted = [registration(7, 'rejected')];
+  const fetch = stubApi({ submitted, saveStatus: 200 });
+  // Depois de gravar, a lista volta com o registo já por validar, como no servidor.
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    const response = await reply(url, init);
+    if (init?.method === 'PUT') submitted[0] = registration(7, 'pending_approval');
+    return response;
+  });
   const router = await mount('/registar/7');
 
   await until(() => assert.match(text(), /Corrigir registo/));
@@ -254,6 +262,14 @@ test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
 
   await until(() => assert.equal(dialogTitle(), 'Registo corrigido'));
   assert.match(dialogBody(), /Registo corrigido e novamente submetido para validação\./);
+  // A lista recarregada já não traz o registo como rejeitado; por trás, fica o formulário.
+  const put = fetch.mock.calls.findIndex(([, init]) => init?.method === 'PUT');
+  await until(() =>
+    assert.ok(fetch.mock.calls.slice(put + 1).some(([u]) => u.startsWith('/api/registrations'))),
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.match(container.querySelector('main').textContent, /Corrigir registo/);
+  assert.doesNotMatch(text(), /Registo indisponível para correção/);
   await act(async () =>
     [...container.querySelectorAll('dialog button')]
       .find((b) => b.textContent === 'Fechar')

@@ -23,8 +23,17 @@ const title = 'Registar elevador';
 /** Registo de um elevador novo, ou correção de um registo rejeitado (`registar/<id>`). */
 export function RegisterElevatorForm() {
   const s = usePrototype();
+  const found = s.submittedRegistrations?.find((r) => String(r.id) === s.route.id);
+  const rejected = found?.registration_status === 'rejected' ? found : undefined;
+  // O registo em correção fica guardado enquanto o formulário está aberto: depois de gravar, a
+  // lista recarregada já o traz por validar, e o formulário não pode dar lugar a «indisponível».
+  const [kept, setKept] = useState<ApiRegistration | null>(null);
+  if (rejected && !kept) setKept(rejected);
+  const registration = rejected ?? kept;
 
   if (!s.route.id) return <RegistrationForm />;
+  if (s.route.role === 'manutencao' && registration)
+    return <RegistrationForm registration={registration} />;
 
   // A correção parte do registo rejeitado, que vem da lista dos registos submetidos.
   if (s.route.role === 'manutencao' && !s.submittedRegistrations)
@@ -44,17 +53,12 @@ export function RegisterElevatorForm() {
       </>
     );
 
-  const registration = s.submittedRegistrations?.find((r) => String(r.id) === s.route.id);
-
-  if (s.route.role !== 'manutencao' || registration?.registration_status !== 'rejected')
-    return (
-      <>
-        <Heading title="Registo indisponível para correção" />
-        <Button onClick={() => s.go('elevadores')}>Voltar aos elevadores</Button>
-      </>
-    );
-
-  return <RegistrationForm registration={registration} />;
+  return (
+    <>
+      <Heading title="Registo indisponível para correção" />
+      <Button onClick={() => s.go('elevadores')}>Voltar aos elevadores</Button>
+    </>
+  );
 }
 
 function RegistrationForm({ registration }: { registration?: ApiRegistration }) {
