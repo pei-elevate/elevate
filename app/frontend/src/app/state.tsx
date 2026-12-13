@@ -163,7 +163,6 @@ function useModel(initialRole: Role) {
   } | null>(null);
   const failedPending = savedFailedPending?.role === route.role ? savedFailedPending.count : null;
   const [failedPendingReloads, setFailedPendingReloads] = useState(0);
-  const [message, setMessage] = useState('');
   // Página de onde se partiu, para o breadcrumb poder voltar a ela (ex.: painel → detalhes).
   const [origin, setOrigin] = useState<Origin | null>(null);
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
@@ -328,10 +327,6 @@ function useModel(initialRole: Role) {
     else go(fallback);
   }
 
-  function notify(text: string) {
-    setMessage(text);
-  }
-
   /** Fecho pedido pelo utilizador (Fechar, Esc ou ×): no resultado, corre o onClose a seguir. */
   function closeModal() {
     const after = modal?.kind === 'result' ? modal.onClose : undefined;
@@ -362,7 +357,12 @@ function useModel(initialRole: Role) {
       'Confirma que o problema foi resolvido?',
       () => {
         setComplaints((items) => resolveComplaintRule(items, elevators, id, route.role));
-        notify('Reclamação assinalada como resolvida.');
+        setModal({
+          kind: 'result',
+          title: 'Reclamação resolvida',
+          body: 'Reclamação assinalada como resolvida.',
+          tone: 'success',
+        });
       },
       'Resolver',
     );
@@ -445,14 +445,11 @@ function useModel(initialRole: Role) {
     setUrbanNotices,
     failedPending,
     reloadFailedPending: () => setFailedPendingReloads((n) => n + 1),
-    message,
-    setMessage,
     modal,
     setModal,
     closeModal,
     dirty,
     main,
-    notify,
     confirm,
     report,
   };

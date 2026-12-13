@@ -108,7 +108,7 @@ export function ValidateRegistrationPage() {
                 }
               : {
                   kind: 'result',
-                  title: 'Registo rejeitado',
+                  title: 'Rejeição registada',
                   body: (
                     <>
                       <p>{summary}, foi rejeitado.</p>
@@ -117,7 +117,7 @@ export function ValidateRegistrationPage() {
                       </p>
                     </>
                   ),
-                  tone: 'danger',
+                  tone: 'success',
                 },
           );
         } catch (e) {

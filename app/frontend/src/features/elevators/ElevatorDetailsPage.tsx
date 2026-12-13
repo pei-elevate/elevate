@@ -140,7 +140,12 @@ export function ElevatorDetailsPage() {
       () => {
         s.setSimulatedNotices((items) => sendManualNotice(items, elevator));
         setTab('Avisos');
-        s.notify('Aviso de necessidade de inspeção enviado.');
+        s.setModal({
+          kind: 'result',
+          title: 'Aviso enviado',
+          body: 'Aviso de necessidade de inspeção enviado.',
+          tone: 'success',
+        });
       },
       'Enviar aviso',
     );

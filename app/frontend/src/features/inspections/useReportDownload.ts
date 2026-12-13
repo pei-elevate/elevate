@@ -21,7 +21,12 @@ export function useReportDownload() {
       return;
     }
     downloadReport(s.route.role, r.key).catch(() =>
-      s.notify('Não foi possível descarregar o relatório. Tente novamente.'),
+      s.setModal({
+        kind: 'result',
+        title: 'Relatório não descarregado',
+        body: 'Não foi possível descarregar o relatório. Tente novamente.',
+        tone: 'danger',
+      }),
     );
   };
 }

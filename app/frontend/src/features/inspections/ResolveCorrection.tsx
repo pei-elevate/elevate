@@ -48,9 +48,13 @@ export function ResolveCorrection({
       setSaving(false);
       return;
     }
-    s.setModal(null);
     onResolved();
-    s.notify('Correção registada.');
+    s.setModal({
+      kind: 'result',
+      title: 'Correção registada',
+      body: 'Correção registada.',
+      tone: 'success',
+    });
   }
 
   return (

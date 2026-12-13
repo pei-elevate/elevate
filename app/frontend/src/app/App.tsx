@@ -198,15 +198,6 @@ function Interface() {
         </div>
       </aside>
       <main ref={s.main} id="conteudo" tabIndex={-1} key={`${role}/${page}/${s.route.id}`}>
-        {s.message && (
-          <div className="feedback" role="status">
-            <span aria-hidden="true">✓</span>
-            <span>{s.message}</span>
-            <button aria-label="Fechar mensagem" onClick={() => s.setMessage('')}>
-              ×
-            </button>
-          </div>
-        )}
         {page === 'perfis' ? (
           <>
             <h1>Escolher perfil</h1>

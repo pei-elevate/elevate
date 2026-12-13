@@ -45,7 +45,7 @@ test('mobile sidebar slides and scrim fades', async () => {
   assert.match(responsive, /animation: none !important/);
 });
 
-test('rows stagger and feedback banner enters', async () => {
+test('rows stagger', async () => {
   const ui = await css('ui');
   assert.match(ui, /@keyframes row-in/);
   assert.match(ui, /tbody tr\s*\{[^}]*animation:[^;]*row-in var\(--dur-base\) var\(--ease-out\)/);
@@ -59,8 +59,7 @@ test('rows stagger and feedback banner enters', async () => {
   assert.doesNotMatch(ui, /nth-child\(11\)/);
 
   const dialogs = await css('dialogs');
-  assert.match(dialogs, /@keyframes feedback-in/);
-  assert.match(dialogs, /\.feedback\s*\{[^}]*animation:[^;]*feedback-in/);
+  assert.doesNotMatch(dialogs, /\.feedback/);
 });
 
 test('page enters with a fade and slide', async () => {

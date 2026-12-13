@@ -130,6 +130,7 @@ async function until(check, timeout = 2000) {
 
 const main = () => container.querySelector('main').textContent;
 const dialog = () => container.querySelector('dialog');
+const title = () => container.querySelector('#dialog-title').textContent;
 
 function button(label, scope = container.querySelector('main')) {
   const found = [...scope.querySelectorAll('button')].find((b) => b.textContent.includes(label));
@@ -216,7 +217,10 @@ test('rejeitar com motivo envia o motivo e mostra-o na confirmação', async () 
   assert.match(dialog().textContent, /Motivo: O NIF não corresponde\./);
   await click('Rejeitar registo', dialog());
 
-  await until(() => assert.match(dialog().textContent, /Registo rejeitado/));
+  // A rejeição foi gravada: é um sucesso, a verde.
+  await until(() => assert.equal(title(), 'Rejeição registada'));
+  assert.ok(dialog().classList.contains('success'));
+  assert.ok(!dialog().classList.contains('danger'));
   assert.deepEqual(decisions(fetch), [
     ['/api/registrations/1/reject', { reason: 'O NIF não corresponde.' }],
   ]);
@@ -237,7 +241,8 @@ test('aprovar envia o alvará escolhido e mostra a referência atribuída', asyn
   await click('Aprovar e atribuir referência');
   await click('Aprovar e atribuir referência', dialog());
 
-  await until(() => assert.match(dialog().textContent, /Registo aprovado/));
+  await until(() => assert.equal(title(), 'Registo aprovado'));
+  assert.ok(dialog().classList.contains('success'));
   assert.deepEqual(decisions(fetch), [['/api/registrations/1/approve', { permit_id: 6 }]]);
   assert.match(dialog().textContent, /01\.05\.0100/);
 });
@@ -263,6 +268,7 @@ test('se a decisão falhar, explica porquê', async () => {
   await click('Aprovar e atribuir referência');
   await click('Aprovar e atribuir referência', dialog());
 
-  await until(() => assert.match(dialog().textContent, /Decisão não guardada/));
+  await until(() => assert.equal(title(), 'Decisão não guardada'));
+  assert.ok(dialog().classList.contains('danger'));
   assert.match(dialog().textContent, /já foi analisado entretanto/);
 });
