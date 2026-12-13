@@ -61,6 +61,7 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "owner": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
         "/elevators/{id}",
         "/inspections/requests?size=10",
@@ -68,6 +69,7 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "owner_small": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
         "/elevators/{id}",
         "/inspections/requests?size=10",
@@ -75,8 +77,9 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "maintenance": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
-        "/inspections/requests?sort=submitted_at&dir=desc&size=6",
+        "/elevators/filters",
         "/inspections/failed?size=10",
         "/registrations?status=pending_approval&status=rejected",
     ),
@@ -122,7 +125,15 @@ PAGE_LOADS: tuple[PageLoad, ...] = (
         paths=(
             "/elevators?size=10",
             "/elevators/counts",
-            "/inspections/requests?sort=submitted_at&dir=desc&size=6",
+            "/elevators/filters",
+        ),
+    ),
+    PageLoad(
+        name="dashboard",
+        profile="maintenance",
+        paths=(
+            "/elevators?sort=urgency&size=5",
+            "/elevators/counts",
         ),
     ),
 )

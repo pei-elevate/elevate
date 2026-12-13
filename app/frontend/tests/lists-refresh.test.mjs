@@ -386,7 +386,7 @@ test('voltar ao separador também atualiza as listas da manutenção', async () 
   const submitted = '/registrations?status=pending_approval&status=rejected';
   let visibility = 'visible';
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
-  await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
   await until(() => assert.equal(calls(fetch, submitted), 1));
   await until(() => assert.equal(failedCalls(fetch), 1));
 

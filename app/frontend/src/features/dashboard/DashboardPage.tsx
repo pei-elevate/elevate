@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
-import { InspectionCalendar } from '@/features/dashboard/InspectionCalendar';
+import { OwnerCalendar } from '@/features/dashboard/InspectionCalendar';
+import { MaintenanceDashboard } from '@/features/dashboard/MaintenanceDashboard';
 import { MunicipalCalendar } from '@/features/dashboard/MunicipalCalendar';
-import { getElevatorCounts, getIndicators, listElevators, load } from '@/features/elevators/api';
-import type { ElevatorCounts, Indicators } from '@/features/elevators/api';
-import type { ListParams } from '@/shared/api/page';
-import type { Role } from '@/shared/auth/roles';
-import { useServerList } from '@/shared/lib/useServerList';
+import { getIndicators, load } from '@/features/elevators/api';
+import type { Indicators } from '@/features/elevators/api';
 import { RequestCard } from '@/features/dashboard/RequestCard';
-import { ElevatorTable } from '@/features/elevators/ElevatorTable';
-import { ElevatorsState } from '@/features/elevators/ElevatorsState';
+import { useElevatorCounts } from '@/features/elevators/useElevatorCounts';
 import { RecentRequests, RecentRequestsState } from '@/features/inspections/RecentRequests';
+import { UrgentElevators } from '@/features/dashboard/UrgentElevators';
 import { noticeModal } from '@/features/notices/noticeModal';
 import { localToday } from '@/shared/lib/dates';
 import { Banner } from '@/shared/ui/Banner';
@@ -18,31 +16,17 @@ import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { Icon } from '@/shared/ui/Icon';
 import { Metric } from '@/shared/ui/Metric';
-import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
 
 export function DashboardPage() {
-  const s = usePrototype();
+  const { role } = usePrototype().route;
 
-  return s.route.role === 'proprietario' ? <OwnerDashboard /> : <ManagerDashboard />;
-}
+  if (role === 'proprietario') return <OwnerDashboard />;
+  if (role === 'manutencao') return <MaintenanceDashboard />;
 
-/** As contagens de todos os elevadores do perfil, no servidor, para as métricas. */
-function useElevatorCounts(role: Role) {
-  const [counts, setCounts] = useState<ElevatorCounts | null>(null);
-  useEffect(
-    () =>
-      load(
-        () => getElevatorCounts(role),
-        setCounts,
-        () => setCounts(null),
-      ),
-    [role],
-  );
-
-  return { total: counts?.total ?? 0, count: (state: string) => counts?.byStatus[state] ?? 0 };
+  return <ManagerDashboard />;
 }
 
 /** A vista e o mês do painel ficam no modelo, para se manterem ao voltar dos detalhes. */
@@ -68,7 +52,7 @@ function useDashboardView() {
 function ManagerDashboard() {
   const s = usePrototype();
   const role = s.route.role;
-  const { count } = useElevatorCounts(role);
+  const counts = useElevatorCounts(role);
   const { month, setMonth } = useDashboardView();
   // Os cartões do gestor: o que está pendente hoje, contado no servidor (ELEV-67).
   const [indicators, setIndicators] = useState<Indicators | null>(null);
@@ -109,7 +93,7 @@ function ManagerDashboard() {
         />
         <Metric
           label="Inspeções reprovadas"
-          value={count('Reprovada')}
+          value={counts?.byStatus.Reprovada ?? 0}
           description="Necessitam de intervenção"
           tone="red"
         />
@@ -117,7 +101,7 @@ function ManagerDashboard() {
       <Panel title="Calendário">
         <MunicipalCalendar role={role} month={month} setMonth={setMonth} />
       </Panel>
-      <RecentRequests page="pedidos" />
+      <RecentRequests />
     </>
   );
 }
@@ -125,13 +109,8 @@ function ManagerDashboard() {
 function OwnerDashboard() {
   const s = usePrototype();
   const role = s.route.role;
-  // Todos os elevadores do proprietário, página a página (no URL).
-  const list = useServerList((params: ListParams, signal: AbortSignal) =>
-    listElevators(role, params, signal),
-  );
-  // O calendário mostra os eventos dos elevadores desta página, e não do âmbito todo.
-  const items = list.items ?? [];
-  const { total, count } = useElevatorCounts(role);
+  const counts = useElevatorCounts(role);
+  const count = (state: string) => counts?.byStatus[state] ?? 0;
   const { view, month, setView, setMonth } = useDashboardView();
 
   return (
@@ -162,7 +141,11 @@ function OwnerDashboard() {
         </p>
       </Banner>
       <section className="metrics" aria-label="Indicadores">
-        <Metric label="Elevadores registados" value={total} description="Sob a sua propriedade" />
+        <Metric
+          label="Elevadores registados"
+          value={counts?.total ?? 0}
+          description="Sob a sua propriedade"
+        />
         <Metric
           label="Inspeções válidas"
           value={count('Válida')}
@@ -193,22 +176,10 @@ function OwnerDashboard() {
           </div>
         }
       >
-        {!list.items || list.error ? (
-          <ElevatorsState error={list.error} onRetry={list.reload} />
-        ) : view === 'Calendário' ? (
-          <InspectionCalendar items={items} month={month} setMonth={setMonth} />
+        {view === 'Calendário' ? (
+          <OwnerCalendar role={role} month={month} setMonth={setMonth} />
         ) : (
-          <>
-            <ElevatorTable items={items} />
-            <ServerPagination
-              page={list.page}
-              pages={list.pages}
-              size={list.size}
-              total={list.total}
-              onChange={list.setPage}
-              footer
-            />
-          </>
+          <UrgentElevators role={role} />
         )}
       </Panel>
       {/* Os pedidos de inspeção vêm da API: o estado, a data marcada e o resultado (ELEV-55). */}

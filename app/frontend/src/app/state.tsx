@@ -69,7 +69,7 @@ export function readRoute(pathname: string, state: unknown, fallback: Role) {
 // volta a ser pedida, e não a cada navegação.
 const pendingPages = ['validacoes', 'nao-registados'];
 const permitPages = ['validacoes', 'avisos', 'nao-registados', 'novo-aviso'];
-const submittedPages = ['elevadores', 'registar'];
+const submittedPages = ['painel', 'registar'];
 const assignedPages = ['atribuidas', 'agendar'];
 const failedPages = ['reprovadas'];
 
@@ -284,11 +284,10 @@ function useModel(initialRole: Role) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a página e recentReloads são gatilhos, para voltar a pedir os pedidos ao mudar de página ou ao tentar de novo
   useEffect(() => {
-    // Só no painel de cada perfil (o da empresa de manutenção é a página dos elevadores).
+    // Só no painel do proprietário e do gestor.
     const role = route.role;
-    const dashboard = role === 'manutencao' ? 'elevadores' : 'painel';
-    if (role !== 'proprietario' && role !== 'manutencao' && role !== 'gestor') return;
-    if (route.page !== dashboard) return;
+    if (role !== 'proprietario' && role !== 'gestor') return;
+    if (route.page !== 'painel') return;
 
     setRecentError(false);
 

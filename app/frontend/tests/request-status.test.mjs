@@ -91,7 +91,7 @@ function filtered(items, query, field = 'status') {
   );
 }
 
-// O gestor pede cinco; os outros perfis, seis.
+// O gestor pede cinco; o proprietário, seis.
 const isRecent = (query) =>
   query.get('sort') === 'submitted_at' && ['5', '6'].includes(query.get('size'));
 
@@ -413,24 +413,19 @@ test('o gestor vê no painel os pedidos recentes por concluir e pode abrir a lis
   assert.equal(router.state.location.pathname, '/pedidos');
 });
 
-test('a empresa de manutenção vê os pedidos recentes no seu painel', async () => {
-  stubApi(
+test('o painel da empresa de manutenção não mostra nem pede os pedidos de inspeção (ELEV-85)', async () => {
+  const fetch = stubApi(
     () => [],
     () => [],
     () => recent,
   );
-  const router = await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
 
-  assert.match(main(), /Pedidos de inspeção/);
-  assert.match(main(), /2025\/0118/);
-  assert.match(main(), /Reprovada/);
-
-  const link = [...document.querySelectorAll('button')].find(
-    (b) => b.textContent.trim() === 'Ver todos os pedidos',
-  );
-  act(() => link.click());
-  await settle();
-  assert.equal(router.state.location.pathname, '/inspecoes');
+  const titles = [...document.querySelectorAll('main h2')].map((h) => h.textContent);
+  assert.ok(titles.includes('Elevadores'));
+  assert.ok(!titles.includes('Pedidos de inspeção'));
+  assert.doesNotMatch(main(), /2025\/0118/);
+  assert.ok(!fetch.mock.calls.some(([url]) => String(url).startsWith('/api/inspections/requests')));
 });
 
 test('o painel avisa quando os pedidos não carregam e tenta de novo', async () => {

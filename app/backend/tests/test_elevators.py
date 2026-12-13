@@ -743,6 +743,40 @@ def test_sort_by_valid_until_desc_puts_uninspected_last(
         assert references(client.get(URL, params=params, headers=MANAGER)) == expected
 
 
+def test_sort_by_urgency(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    """What needs action first: overdue, failed, due soon, never inspected and valid; within
+    each status, the earliest end of the certificate first (ELEV-85)."""
+    today = date.today()
+
+    def inspected(reference: str, days: int | None):
+        result = InspectionResult.FAILED if days is None else InspectionResult.APPROVED
+        valid_until = None if days is None else today + timedelta(days=days)
+        make_inspection(db, add_elevator(db, world, reference), reference, in_force,
+                        today - timedelta(days=700), result, valid_until)  # fmt: skip
+
+    inspected("02.01.0001", 400)
+    inspected("02.01.0002", 300)
+    inspected("02.01.0003", 50)
+    inspected("02.01.0004", 0)
+    inspected("02.01.0005", None)
+    inspected("02.01.0006", -1)
+    inspected("02.01.0007", -90)
+    urgent = [f"02.01.000{n}" for n in (7, 6, 5, 4, 3)]
+    uninspected = ["01.05.0079", "01.05.0112", "01.05.0154"]
+    valid = ["02.01.0002", "02.01.0001"]
+
+    params = {"sort": "urgency", "size": 20}
+    assert references(client.get(URL, params=params, headers=MAINTENANCE_A)) == [
+        *urgent,
+        *uninspected,
+        *valid,
+    ]
+    params = {"sort": "urgency", "size": 5}
+    assert references(client.get(URL, params=params, headers=MAINTENANCE_A)) == urgent
+
+
 def test_sort_by_reference_desc(client: TestClient, world: World):
     params = {"sort": "reference", "dir": "desc"}
     assert references(client.get(URL, params=params, headers=MANAGER)) == [

@@ -91,7 +91,6 @@ test('opções dos filtros dos elevadores', async () => {
   assert.deepEqual(await getElevatorFilters('gestor'), {
     parishes: ['Esgueira'],
     companies: [{ id: 2, name: 'Elevar, Lda.' }],
-    years: [2026, 2025],
   });
   assert.equal(url(fetch), '/api/elevators/filters');
 });

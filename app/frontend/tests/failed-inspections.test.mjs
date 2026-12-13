@@ -282,7 +282,7 @@ test('o elevador abre a ficha pelo id da API', async () => {
 
 test('o contador do menu são as reprovadas por corrigir, contadas no servidor', async () => {
   const fetch = stubApi();
-  await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
 
   const counted = failedCalls(fetch).find(([url]) => url.searchParams.get('size') === '1');
   assert.ok(counted, 'pede só o total');

@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { CalendarView } from '@/features/dashboard/CalendarView';
+import { ElevatorsState } from '@/features/elevators/ElevatorsState';
+import { listElevators } from '@/features/elevators/api';
 import type { Elevator } from '@/features/elevators/types';
+import type { ListParams } from '@/shared/api/page';
+import type { Role } from '@/shared/auth/roles';
+import { useServerList } from '@/shared/lib/useServerList';
 import { usePrototype } from '@/app/state';
 
 /** Calendário do proprietário: os eventos dos elevadores dados, com os pedidos de exemplo. */
-export function InspectionCalendar({
+function InspectionCalendar({
   items,
   month,
   setMonth,
@@ -51,4 +56,28 @@ export function InspectionCalendar({
       marksOf={(value) => ({ count: of(value).length, statuses: of(value).map((e) => e.status) })}
     />
   );
+}
+
+// Todos os elevadores do proprietário (o servidor dá até 100 por página), os primeiros a vencer
+// à frente.
+const calendarOptions = { inUrl: false, size: 100, fixed: { sort: 'valid_until', dir: 'asc' } };
+
+/** O calendário do proprietário, com os eventos de todos os elevadores dele. */
+export function OwnerCalendar({
+  role,
+  month,
+  setMonth,
+}: {
+  role: Role;
+  month: string;
+  setMonth: (value: string) => void;
+}) {
+  const list = useServerList(
+    (params: ListParams, signal: AbortSignal) => listElevators(role, params, signal),
+    calendarOptions,
+  );
+
+  if (!list.items || list.error) return <ElevatorsState error={list.error} onRetry={list.reload} />;
+
+  return <InspectionCalendar items={list.items} month={month} setMonth={setMonth} />;
 }

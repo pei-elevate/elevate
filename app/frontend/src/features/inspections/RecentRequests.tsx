@@ -10,34 +10,24 @@ import { usePrototype } from '@/app/state';
 import { RequestMarks } from '@/features/inspections/RequestMarks';
 
 /**
- * Pedidos de inspeção mais recentes no painel da empresa de manutenção e do gestor (ELEV-55):
- * o estado, a data marcada e o resultado quando existe. O gestor só recebe os pedidos por
- * concluir, por isso não vê o resultado (ELEV-85). `page` é a lista completa.
+ * Pedidos de inspeção por concluir mais recentes, no painel do gestor (ELEV-55, ELEV-85): o
+ * estado e a data marcada.
  */
-export function RecentRequests({ page }: { page: string }) {
+export function RecentRequests() {
   const s = usePrototype();
   const items = s.recentRequests ?? [];
-  const onlyOpen = s.route.role === 'gestor';
-  const columns = onlyOpen ? 5 : 6;
 
   return (
     <Panel
       title="Pedidos de inspeção"
       tools={
-        <button className="text-button" onClick={() => s.go(page)}>
+        <button className="text-button" onClick={() => s.go('pedidos')}>
           Ver todos os pedidos <Icon name="arrow" />
         </button>
       }
     >
       <DataTable
-        headers={[
-          'Processo / data',
-          'Ref. interna',
-          'Âmbito',
-          'Estado',
-          'Data da inspeção',
-          ...(onlyOpen ? [] : ['Resultado']),
-        ]}
+        headers={['Processo / data', 'Ref. interna', 'Âmbito', 'Estado', 'Data da inspeção']}
       >
         {items.map((r) => (
           <tr key={r.id}>
@@ -58,24 +48,19 @@ export function RecentRequests({ page }: { page: string }) {
               {formatDate(r.scheduled)}
               {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
             </td>
-            {!onlyOpen && <td>{r.result ? <Badge>{r.result}</Badge> : '—'}</td>}
           </tr>
         ))}
         {!s.recentRequests || s.recentError ? (
           <tr>
-            <td colSpan={columns}>
+            <td colSpan={5}>
               <RecentRequestsState />
             </td>
           </tr>
         ) : (
           !items.length && (
             <tr>
-              <td colSpan={columns}>
-                <Empty>
-                  {onlyOpen
-                    ? 'Não há pedidos de inspeção por concluir.'
-                    : 'Ainda não há pedidos de inspeção.'}
-                </Empty>
+              <td colSpan={5}>
+                <Empty>Não há pedidos de inspeção por concluir.</Empty>
               </td>
             </tr>
           )

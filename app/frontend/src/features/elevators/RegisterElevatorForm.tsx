@@ -67,8 +67,8 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
   // Erro da API que não pertence a nenhum campo (ex.: servidor indisponível).
   const [saveError, setSaveError] = useState('');
   const { values, file, keptDocument, field, upload } = form;
-  const parent = 'elevadores';
-  const back = () => s.go(parent);
+  // O painel mostra os registos submetidos, com o estado de cada um.
+  const parent = 'painel';
 
   function submit(event: FormEvent) {
     form.submit(
@@ -104,7 +104,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
 
       return;
     }
-    back();
+    s.go(parent);
   }
 
   return (
@@ -131,7 +131,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
         form={form}
         title={title}
         onSubmit={submit}
-        onCancel={back}
+        onCancel={() => s.back(parent)}
         submitLabel={registration ? 'Voltar a submeter' : 'Submeter registo'}
       >
         <OwnerAddressFields field={field} variant="registration" />

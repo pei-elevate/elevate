@@ -50,7 +50,10 @@ def list_elevators(
     db: Db,
     user: Viewer,
     paging: Annotated[PageParams, Depends(page_params)],
-    sorting: Annotated[SortParams, Depends(sort_params(frozenset({"reference", "valid_until"})))],
+    sorting: Annotated[
+        SortParams,
+        Depends(sort_params(frozenset({"reference", "valid_until", "urgency"}))),
+    ],
     q: Annotated[str | None, Query(max_length=100)] = None,
     status: Annotated[list[CertificateStatus] | None, Query()] = None,
     parish: str | None = None,

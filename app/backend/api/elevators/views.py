@@ -12,6 +12,7 @@ from sqlalchemy import (
     Select,
     SQLColumnExpression,
     and_,
+    case,
     func,
     literal,
     select,
@@ -124,10 +125,29 @@ def _by_bytes(text: SQLColumnExpression[str]) -> ColumnElement[str]:
     return text.collate("C")
 
 
+# What needs action first, for the dashboards of the owner and the maintenance company (ELEV-85).
+URGENCY = (
+    CertificateStatus.OVERDUE,
+    CertificateStatus.FAILED,
+    CertificateStatus.DUE_SOON,
+    CertificateStatus.NOT_INSPECTED,
+    CertificateStatus.VALID,
+)
+
+
 def sort_elevators(listing: repository.ElevatorListing, s: SortParams) -> list[ColumnElement]:
     """By internal reference unless sorted by validity, which keeps the elevators without
-    a validity at the end in both directions and breaks ties by reference."""
+    a validity at the end in both directions and breaks ties by reference. By urgency, the
+    statuses go in the order of URGENCY and, within each one, the earliest validity first."""
     reference = _by_bytes(func.coalesce(Elevator.internal_reference, ""))
+    if s.field == "urgency":
+        rank = case({status.value: i for i, status in enumerate(URGENCY)}, value=listing.status)
+        return [
+            rank.desc() if s.descending else rank.asc(),
+            listing.valid_until.asc().nulls_last(),
+            reference.asc(),
+            Elevator.id.asc(),
+        ]
     if s.field == "valid_until":
         valid_until = listing.valid_until.desc() if s.descending else listing.valid_until.asc()
         return [valid_until.nulls_last(), reference.asc(), Elevator.id.asc()]
