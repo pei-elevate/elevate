@@ -180,7 +180,14 @@ test('se a descarga falhar, a página avisa', async () => {
 
   await clickDownload();
 
-  assert.match(document.body.textContent, /Não foi possível descarregar o relatório/);
+  const dialog = document.querySelector('dialog');
+  assert.ok(dialog.open);
+  assert.equal(document.querySelector('#dialog-title').textContent, 'Relatório não descarregado');
+  assert.ok(dialog.classList.contains('danger'));
+  assert.match(
+    document.querySelector('#dialog-body').textContent,
+    /Não foi possível descarregar o relatório/,
+  );
   assert.deepEqual(saved, []);
 });
 

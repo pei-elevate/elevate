@@ -17,6 +17,7 @@ export function noticeModal(elevator: Elevator, n: ElevatorNotice) {
   const subject = fromApi || n.type === 'Manual' ? n.subject : 'Prazo da inspeção periódica';
 
   return {
+    kind: 'content' as const,
     title: subject,
     body: (
       <div className="official-notice">

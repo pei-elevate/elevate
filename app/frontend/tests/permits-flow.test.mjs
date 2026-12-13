@@ -121,6 +121,10 @@ async function until(check, timeout = 2000) {
 }
 
 const text = () => container.textContent;
+const main = () => container.querySelector('main').textContent;
+const dialog = () => container.querySelector('dialog');
+const dialogTitle = () => container.querySelector('#dialog-title').textContent;
+const dialogBody = () => container.querySelector('#dialog-body')?.textContent ?? '';
 
 function button(label) {
   const found = [...container.querySelectorAll('button')].find((b) =>
@@ -202,10 +206,13 @@ test('o Urbanismo vê os alvarás da API e regista um novo', async () => {
   await fillValidPermit();
   await submit();
 
+  await until(() => assert.equal(dialogTitle(), 'Alvará registado'));
+  assert.match(dialogBody(), /Disponível para acompanhamento pelo gestor municipal\./);
+  assert.equal(router.state.location.pathname, '/novo-aviso');
+  await confirmDialog('Fechar');
   await until(() => assert.equal(router.state.location.pathname, '/avisos'));
   assert.equal(calls(fetch, 'POST').length, 1);
   assert.equal(JSON.parse(calls(fetch, 'POST')[0][1].body).permit_number, '200/2026');
-  assert.match(text(), /Alvará registado/);
   // A lista volta a ser pedida para mostrar o novo alvará.
   await until(() => assert.ok(calls(fetch, 'GET').length >= 2));
 });
@@ -311,11 +318,21 @@ test('o gestor acompanha os alvarás por registar e emite alertas', async () => 
 
   await until(() => assert.equal(alertCalls(fetch).length, 1));
   assert.equal(alertCalls(fetch)[0][0], '/api/permits/1/alerts');
-  await until(() =>
-    assert.match(text(), /Alerta emitido\. O proprietário recebe o email dentro de uma hora\./),
+  await until(() => assert.equal(dialogTitle(), 'Alerta emitido'));
+  assert.ok(dialog().open);
+  assert.ok(dialog().classList.contains('success'));
+  assert.equal(dialog().getAttribute('aria-describedby'), 'dialog-body');
+  // O foco vai para «Fechar», mesmo quando o resultado substitui a confirmação.
+  assert.equal(document.activeElement?.textContent, 'Fechar');
+  assert.match(
+    dialogBody(),
+    /Alerta do alvará 1\/2026 emitido\. O proprietário recebe o email dentro de uma hora\./,
   );
+  assert.doesNotMatch(main(), /O proprietário recebe o email/);
   // A lista volta a ser pedida depois do alerta.
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
+  await confirmDialog('Fechar');
+  assert.equal(dialog().open, false);
 
   const reissue = rowButton('Rua de Viseu 4', 'Reemitir alerta');
   assert.equal(reissue.disabled, false);
@@ -341,7 +358,9 @@ test('um 409 ao emitir o alerta mostra o motivo e atualiza a lista', async () =>
   await click('Emitir alerta ao proprietário');
   await confirmDialog('Emitir alerta');
 
-  await until(() => assert.match(text(), /já foi alertado recentemente/));
+  await until(() => assert.equal(dialogTitle(), 'Alerta não emitido'));
+  assert.ok(dialog().classList.contains('danger'));
+  assert.match(dialogBody(), /já foi alertado recentemente/);
   assert.equal(alertCalls(fetch).length, 1);
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
 });
@@ -355,7 +374,93 @@ test('outro erro ao emitir o alerta pede para tentar novamente', async () => {
   await click('Emitir alerta ao proprietário');
   await confirmDialog('Emitir alerta');
 
-  await until(() => assert.match(text(), /Não foi possível emitir o alerta\. Tente novamente\./));
+  await until(() => assert.equal(dialogTitle(), 'Alerta não emitido'));
+  assert.ok(dialog().classList.contains('danger'));
+  assert.match(dialogBody(), /Não foi possível emitir o alerta\. Tente novamente\./);
+  // No browser, o «close» da confirmação chega depois de a API responder (aqui, logo): esse
+  // evento atrasado não pode fechar o resultado que entretanto abriu.
+  await act(async () => dialog().dispatchEvent(new Event('close')));
+  assert.ok(dialog().open);
+  assert.equal(dialogTitle(), 'Alerta não emitido');
   assert.equal(alertCalls(fetch).length, 1);
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
+});
+
+test('o resultado de um alerta lento espera que feche a confirmação aberta entretanto', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing'), permit(2, 'missing')] });
+  // O alerta do alvará 1 fica pendente até o teste o soltar.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/permits/1/alerts') await gate;
+    return reply(url, init);
+  });
+  await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 2/));
+  await act(async () => rowButton('Rua de Viseu 1', 'Emitir alerta').click());
+  await confirmDialog('Emitir alerta');
+  await act(async () => rowButton('Rua de Viseu 2', 'Emitir alerta').click());
+  assert.match(dialog().textContent, /Condomínio Viseu 2/);
+
+  // A resposta do alvará 1 chega com a confirmação do 2 aberta: não a substitui.
+  await act(async () => release());
+  await until(() => assert.equal(alertCalls(fetch).length, 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.equal(dialogTitle(), 'Emitir alerta ao proprietário');
+  assert.match(dialog().textContent, /Condomínio Viseu 2/);
+
+  // Confirmado o 2, aparece o resultado do 1 e, ao fechá-lo, o do 2, cada um com o seu alvará.
+  await confirmDialog('Emitir alerta');
+  await until(() => assert.match(dialogBody(), /Alerta do alvará 1\/2026 emitido\./));
+  await confirmDialog('Fechar');
+  await until(() => assert.match(dialogBody(), /Alerta do alvará 2\/2026 emitido\./));
+});
+
+test('um alerta que só responde depois de mudar de página não abre o resultado', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing')] });
+  // O pedido do alerta fica pendente até o teste o soltar.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (/\/alerts$/.test(url)) await gate;
+    return reply(url, init);
+  });
+  const router = await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 1/));
+  await click('Emitir alerta ao proprietário');
+  await confirmDialog('Emitir alerta');
+  await act(async () => router.navigate('/painel'));
+
+  await act(async () => release());
+  await until(() => assert.equal(alertCalls(fetch).length, 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.equal(dialog().open, false);
+  assert.doesNotMatch(text(), /O proprietário recebe o email dentro de uma hora/);
+});
+
+test('o resultado de um alerta não aparece noutra página nem noutro perfil', async () => {
+  stubApi({ permits: [permit(1, 'missing')] });
+  const router = await mount('gestor', '/nao-registados');
+  const result = /O proprietário recebe o email dentro de uma hora/;
+
+  await until(() => assert.match(text(), /Rua de Viseu 1/));
+  await click('Emitir alerta ao proprietário');
+  await confirmDialog('Emitir alerta');
+  await until(() => assert.equal(dialogTitle(), 'Alerta emitido'));
+
+  await act(async () => router.navigate('/painel'));
+  assert.equal(dialog().open, false);
+  assert.doesNotMatch(text(), result);
+
+  await act(async () => router.navigate('/perfis'));
+  await click('Urbanismo');
+  assert.doesNotMatch(text(), result);
 });

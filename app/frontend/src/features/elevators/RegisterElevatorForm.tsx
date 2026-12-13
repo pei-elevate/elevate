@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import {
   correctRegistration,
   registrationError,
@@ -23,8 +23,17 @@ const title = 'Registar elevador';
 /** Registo de um elevador novo, ou correção de um registo rejeitado (`registar/<id>`). */
 export function RegisterElevatorForm() {
   const s = usePrototype();
+  const found = s.submittedRegistrations?.find((r) => String(r.id) === s.route.id);
+  const rejected = found?.registration_status === 'rejected' ? found : undefined;
+  // O registo em correção fica guardado enquanto o formulário está aberto: depois de gravar, a
+  // lista recarregada já o traz por validar, e o formulário não pode dar lugar a «indisponível».
+  const [kept, setKept] = useState<ApiRegistration | null>(null);
+  if (rejected && !kept) setKept(rejected);
+  const registration = rejected ?? kept;
 
   if (!s.route.id) return <RegistrationForm />;
+  if (s.route.role === 'manutencao' && registration)
+    return <RegistrationForm registration={registration} />;
 
   // A correção parte do registo rejeitado, que vem da lista dos registos submetidos.
   if (s.route.role === 'manutencao' && !s.submittedRegistrations)
@@ -44,17 +53,12 @@ export function RegisterElevatorForm() {
       </>
     );
 
-  const registration = s.submittedRegistrations?.find((r) => String(r.id) === s.route.id);
-
-  if (s.route.role !== 'manutencao' || registration?.registration_status !== 'rejected')
-    return (
-      <>
-        <Heading title="Registo indisponível para correção" />
-        <Button onClick={() => s.go('elevadores')}>Voltar aos elevadores</Button>
-      </>
-    );
-
-  return <RegistrationForm registration={registration} />;
+  return (
+    <>
+      <Heading title="Registo indisponível para correção" />
+      <Button onClick={() => s.go('elevadores')}>Voltar aos elevadores</Button>
+    </>
+  );
 }
 
 function RegistrationForm({ registration }: { registration?: ApiRegistration }) {
@@ -81,6 +85,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
   }
 
   async function saveRegistration() {
+    const show = s.modalHere();
     setSaveError('');
     try {
       await form.save(async () => {
@@ -90,11 +95,6 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
         if (registration) await correctRegistration(s.route.role, registration.id, body);
         else await submitRegistration(s.route.role, body);
         s.reloadSubmittedRegistrations();
-        s.notify(
-          registration
-            ? 'Registo corrigido e novamente submetido para validação.'
-            : 'Registo submetido. Aguarda validação municipal.',
-        );
       });
     } catch (error) {
       const { field, message } = registrationError(error);
@@ -104,7 +104,19 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
 
       return;
     }
-    back();
+    show(
+      registration
+        ? successResult(
+            'Registo corrigido',
+            'Registo corrigido e novamente submetido para validação.',
+            back,
+          )
+        : successResult(
+            'Registo submetido',
+            'Registo submetido. Aguarda validação municipal.',
+            back,
+          ),
+    );
   }
 
   return (

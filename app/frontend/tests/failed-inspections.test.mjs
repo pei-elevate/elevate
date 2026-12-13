@@ -364,8 +364,10 @@ test('confirmar envia o que foi corrigido, em nome da manutenção, e a linha pa
   assert.deepEqual(JSON.parse(init.body), {
     correction_notes: 'Iluminação reparada.\nAlarme testado.',
   });
-  assert.ok(!dialog().open, 'a janela fechou');
-  assert.match(document.body.textContent, /Correção registada\./);
+  // O formulário dá lugar ao resultado, na mesma janela.
+  assert.ok(dialog().open, 'a janela mostra o resultado');
+  assert.equal(document.querySelector('#dialog-title').textContent, 'Correção registada');
+  assert.match(document.querySelector('#dialog-body').textContent, /Correção registada\./);
   const row = tableRows()[0].textContent;
   assert.match(row, /Corrigida/);
   assert.match(row, /Correção comunicada/);
@@ -419,7 +421,36 @@ test('se a API falhar, a janela avisa e deixa tentar de novo', async () => {
   status = 200;
   await confirmCorrection();
   assert.equal(posts(fetch).length, 2);
-  assert.ok(!dialog().open);
+  assert.equal(document.querySelector('#dialog-title').textContent, 'Correção registada');
+});
+
+test('uma descarga que falha com a correção aberta não apaga o que se escreveu', async () => {
+  const fetch = stubApi();
+  // A descarga fica pendente até o teste a soltar, e depois falha.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (/\/report$/.test(String(url))) {
+      await gate;
+      return new Response('{}', { status: 500 });
+    }
+    return reply(url, init);
+  });
+  await mount('manutencao');
+
+  await click('Descarregar relatório 01.05.0285');
+  await openCorrection();
+  await typeNotes('Porta reparada.');
+  await act(async () => release());
+  await settle();
+
+  assert.equal(notes()?.value, 'Porta reparada.');
+  await click('Cancelar');
+  assert.ok(dialog().open);
+  assert.equal(document.querySelector('#dialog-title').textContent, 'Relatório não descarregado');
 });
 
 test('cancelar fecha a janela sem enviar nada', async () => {

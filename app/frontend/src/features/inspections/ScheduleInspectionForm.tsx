@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { scheduleError, scheduleRequest } from '@/features/inspections/api';
 import {
-  RequestBreadcrumb,
+  RequestFormHeader,
+  RequestLoading,
   RequestSummary,
   requestUnavailable,
   useAssignedRequest,
@@ -12,11 +13,11 @@ import { validateSchedule } from '@/features/inspections/validation';
 import { FormShell } from '@/shared/forms/FormShell';
 import { useSubmissionForm } from '@/shared/forms/useSubmissionForm';
 import { localToday } from '@/shared/lib/dates';
-import { Banner } from '@/shared/ui/Banner';
-import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
 
 const title = 'Agendar inspeção';
+const scheduled =
+  'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.';
 
 // Agendar um pedido por agendar (ELEV-52). O reagendamento fica para mais tarde: um pedido
 // já agendado não abre aqui.
@@ -43,28 +44,20 @@ export function ScheduleInspectionForm() {
     const key = request.key;
 
     setSaveError('');
+    const show = s.modalHere();
     try {
       await form.save(async () => {
         await scheduleRequest(s.route.role, key, `${values.date}T${values.time}`);
         s.reloadCounts();
-        s.notify(
-          'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.',
-        );
       });
     } catch (error) {
       setSaveError(scheduleError(error));
       return;
     }
-    back();
+    show(successResult('Inspeção agendada', scheduled, back));
   }
 
-  if (s.route.role === 'inspecao' && loading)
-    return (
-      <>
-        <Heading title={title} />
-        <p role="status">A carregar pedido…</p>
-      </>
-    );
+  if (s.route.role === 'inspecao' && loading) return <RequestLoading title={title} />;
 
   const unavailable = requestUnavailable(
     s.route.role,
@@ -77,18 +70,13 @@ export function ScheduleInspectionForm() {
 
   return (
     <>
-      <RequestBreadcrumb label="Agendar inspeções" onBack={back} elevatorId={request.elevator} />
-      <Heading
+      <RequestFormHeader
         title={title}
-        description={`Processo n.º ${request.id}`}
-        status={request.status}
-        onBack={s.route.id ? () => s.back('agendar') : undefined}
+        label="Agendar inspeções"
+        parent="agendar"
+        request={request}
+        saveError={saveError}
       />
-      {saveError && (
-        <div role="alert">
-          <Banner tone="warning">{saveError}</Banner>
-        </div>
-      )}
       <FormShell
         form={form}
         title={title}

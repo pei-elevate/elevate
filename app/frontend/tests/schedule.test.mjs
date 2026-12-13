@@ -108,7 +108,9 @@ async function mount(role, path) {
 }
 
 const main = () => document.querySelector('main').textContent;
-const page = () => document.body.textContent;
+const dialog = () => document.querySelector('dialog');
+const dialogTitle = () => document.querySelector('#dialog-title').textContent;
+const dialogBody = () => document.querySelector('#dialog-body').textContent;
 
 /** Espera até `check` deixar de falhar (a gravação espera um pouco e vai à API). */
 async function until(check, timeout = 2000) {
@@ -256,14 +258,45 @@ test('agendar grava na API e o pedido sai da lista', async () => {
   );
   await scheduleFor('02/12/2030', '10:00');
 
+  // O resultado abre por cima do formulário; fechá-lo (aqui com Esc) volta à lista.
+  await until(() => assert.equal(dialogTitle(), 'Inspeção agendada'));
+  assert.match(dialogBody(), /A data fica visível para a Câmara/);
+  assert.equal(router.state.location.pathname, '/agendar/9');
+  await act(async () => dialog().dispatchEvent(new Event('cancel')));
+  assert.equal(dialog().open, false);
   await until(() => assert.equal(router.state.location.pathname, '/agendar'));
   const [[url, init]] = posts(fetch);
   assert.equal(url, '/api/inspections/requests/9/schedule');
   assert.deepEqual(JSON.parse(init.body), { scheduled_at: '2030-12-02T10:00' });
-  assert.match(page(), /Inspeção agendada/);
   // A lista volta a ser pedida e o pedido agendado já não está por agendar.
   await until(() => assert.doesNotMatch(main(), /2026\/0401/));
   assert.equal(badge('Agendar inspeções'), '1');
+});
+
+test('mudar de página com o resultado aberto fecha-o sem voltar à lista', async () => {
+  stubApi(() => assigned);
+  const router = await mount('inspecao', '/agendar/9');
+
+  await scheduleFor('02/12/2030', '10:00');
+  await until(() => assert.equal(dialogTitle(), 'Inspeção agendada'));
+
+  await act(async () => router.navigate('/painel'));
+
+  await until(() => assert.equal(dialog().open, false));
+  assert.equal(router.state.location.pathname, '/painel');
+});
+
+test('sair durante a gravação não abre o resultado noutra página', async () => {
+  stubApi(() => assigned);
+  const router = await mount('inspecao', '/agendar/9');
+
+  await scheduleFor('02/12/2030', '10:00');
+  // A gravação espera um pouco antes de ir à API: sai-se antes de ela acabar.
+  await act(async () => router.navigate('/painel'));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+
+  assert.equal(dialog().open, false);
+  assert.equal(router.state.location.pathname, '/painel');
 });
 
 test('um 409 deixa o formulário aberto com a mensagem', async () => {

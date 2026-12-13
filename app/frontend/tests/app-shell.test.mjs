@@ -148,6 +148,17 @@ test('sair leva à escolha de perfil, e daí a qualquer perfil', async () => {
   assert.equal(router.state.location.pathname, '/atribuidas');
 });
 
+test('mudar de página fecha a janela aberta', async () => {
+  const router = await mount();
+  await click(button('Ajuda', $('.sidebar')));
+  assert.equal(dialog().open, true);
+
+  await act(async () => router.navigate('/perfis'));
+
+  assert.equal(dialog().open, false);
+  assert.equal($('#dialog-title').textContent, '');
+});
+
 test('fechar a janela com Escape limpa-a', async () => {
   await mount();
   await click(button('Ajuda', $('.sidebar')));

@@ -6,7 +6,7 @@ import { formatDate } from '@/shared/lib/dates';
 import { keyed } from '@/shared/lib/keyed';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 
 /** O máximo que o backend aceita em «O que foi corrigido». */
 const MAX_NOTES = 2000;
@@ -41,6 +41,7 @@ export function ResolveCorrection({
 
     setSaving(true);
     setSaveError('');
+    const show = s.modalHere();
     try {
       await resolveFailedInspection(s.route.role, failed.key, notes.trim());
     } catch (error) {
@@ -48,9 +49,8 @@ export function ResolveCorrection({
       setSaving(false);
       return;
     }
-    s.setModal(null);
     onResolved();
-    s.notify('Correção registada.');
+    show(successResult('Correção registada', 'Correção registada.'));
   }
 
   return (
