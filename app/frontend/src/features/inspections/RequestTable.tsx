@@ -21,33 +21,28 @@ export function RequestTable({
   items: Request[];
   assigned?: boolean;
   open?: boolean;
-  /** Só pedidos ainda sem data: a data da inspeção não ordena nada. */
+  /**
+   * Só pedidos por agendar (da empresa de inspeção): o estado e a data da inspeção seriam iguais
+   * em todas as linhas, por isso essas colunas saem. Estes pedidos não trazem avisos.
+   */
   unscheduled?: boolean;
   /** Ordenação no servidor: n.º de processo e data da inspeção. */
   sort?: SortState;
 }) {
   const s = usePrototype();
   const download = useReportDownload();
+  const headers = [
+    { label: 'Processo / data', field: 'process_number' },
+    'Ref. interna / DGE',
+    'Morada / EMA',
+    'Âmbito',
+    ...(unscheduled ? [] : ['Estado']),
+    ...(open || unscheduled ? [] : [{ label: 'Data da inspeção', field: 'scheduled_at' }]),
+    ...(!open && assigned ? ['Ação'] : []),
+  ];
 
   return (
-    <DataTable
-      sort={sort}
-      headers={[
-        { label: 'Processo / data', field: 'process_number' },
-        'Ref. interna / DGE',
-        'Morada / EMA',
-        'Âmbito',
-        'Estado',
-        ...(open
-          ? []
-          : [
-              unscheduled
-                ? 'Data da inspeção'
-                : { label: 'Data da inspeção', field: 'scheduled_at' },
-              ...(assigned ? ['Ação'] : []),
-            ]),
-      ]}
-    >
+    <DataTable sort={sort} headers={headers}>
       {items.map((r) => {
         const e = s.elevators.find((e) => e.id === r.elevator);
 
@@ -78,16 +73,20 @@ export function RequestTable({
               <small>{r.company ?? e?.company}</small>
             </td>
             <td>{r.scope}</td>
-            <td>
-              <Badge>{r.status}</Badge>
-              <RequestMarks request={r} />
-            </td>
+            {!unscheduled && (
+              <td>
+                <Badge>{r.status}</Badge>
+                <RequestMarks request={r} />
+              </td>
+            )}
             {!open && (
               <>
-                <td>
-                  {formatDate(r.scheduled)}
-                  {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
-                </td>
+                {!unscheduled && (
+                  <td>
+                    {formatDate(r.scheduled)}
+                    {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
+                  </td>
+                )}
                 {assigned && (
                   <td>
                     {r.status === 'Por agendar' ? (
@@ -124,7 +123,7 @@ export function RequestTable({
       })}
       {!items.length && (
         <tr>
-          <td colSpan={open ? 5 : assigned ? 7 : 6}>
+          <td colSpan={headers.length}>
             <Empty>Não há pedidos com os filtros selecionados.</Empty>
           </td>
         </tr>
