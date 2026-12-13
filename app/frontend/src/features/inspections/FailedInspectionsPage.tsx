@@ -107,6 +107,7 @@ export function FailedInspectionsPage() {
               value={substatus}
               onChange={(v) => list.setParam('substatus', v)}
               options={substatusOptions}
+              inline
             />
           )}
           <Search value={query} onChange={(q) => list.setParam('q', q)} />
@@ -167,7 +168,7 @@ export function FailedInspectionsPage() {
                 {!manager && (
                   <td>
                     {!f.resolved ? (
-                      <Button className="primary nowrap" onClick={() => correct(f)}>
+                      <Button variant="primary" className="nowrap" onClick={() => correct(f)}>
                         <span aria-hidden="true">✓</span> Corrigido
                       </Button>
                     ) : (
