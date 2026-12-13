@@ -9,8 +9,9 @@ import type { ButtonHTMLAttributes } from 'react';
 
 /**
  * Tipo de ação do botão. Todos têm o mesmo tamanho; só o fundo muda.
- * - `primary`: a ação principal do ecrã ou da janela (guardar, confirmar, agendar, validar).
- * - `secondary` (por omissão): as ações de apoio (cancelar, fechar, adicionar, tentar de novo).
+ * - `primary`: a ação principal do ecrã ou da janela (guardar, confirmar, agendar, validar,
+ *   registar um elevador ou um alvará).
+ * - `secondary` (por omissão): as ações de apoio (cancelar, fechar, tentar de novo).
  * - `danger`: as ações que recusam ou apagam (rejeitar um registo).
  */
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';

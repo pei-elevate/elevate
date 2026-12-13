@@ -97,7 +97,7 @@ export function PermitsPage() {
             onChange={setTab}
           />
           {urban && (
-            <Button className="add-button" onClick={() => s.go('novo-aviso')}>
+            <Button variant="primary" className="add-button" onClick={() => s.go('novo-aviso')}>
               <span aria-hidden="true">+</span> Registar novo alvará
             </Button>
           )}

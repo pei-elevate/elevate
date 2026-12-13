@@ -59,7 +59,7 @@ export function ComplaintsPage() {
             Limpar filtros
           </button>
           {maintenance && (
-            <Button className="add-button" onClick={() => s.go('reclamacao')}>
+            <Button variant="primary" className="add-button" onClick={() => s.go('reclamacao')}>
               <span aria-hidden="true">+</span> Registar nova reclamação
             </Button>
           )}
