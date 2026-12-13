@@ -59,14 +59,14 @@ export function PermitsPage() {
   const pages = usePagination(items, { reset: tab });
 
   // O email do alerta fica pendente no backend e sai no próximo envio automático.
-  async function sendAlert(id: number) {
+  async function sendAlert({ id, permit_number }: ApiPermit) {
     const show = s.modalHere();
     try {
       await alertPermitOwner(s.route.role, id);
       show(
         successResult(
           'Alerta emitido',
-          'Alerta emitido. O proprietário recebe o email dentro de uma hora.',
+          `Alerta do alvará ${permit_number} emitido. O proprietário recebe o email dentro de uma hora.`,
         ),
       );
     } catch (error) {
@@ -170,7 +170,7 @@ export function PermitsPage() {
                             s.confirm(
                               'Emitir alerta ao proprietário',
                               `Já foi enviado um aviso a ${formatDate(alerted)}. Reemitir alerta?`,
-                              () => sendAlert(p.id),
+                              () => sendAlert(p),
                               'Emitir alerta',
                             )
                           }
@@ -183,7 +183,7 @@ export function PermitsPage() {
                             s.confirm(
                               'Emitir alerta ao proprietário',
                               `Enviar a ${p.owner_name} um alerta por email sobre os elevadores por registar de ${p.address}?`,
-                              () => sendAlert(p.id),
+                              () => sendAlert(p),
                               'Emitir alerta',
                             )
                           }

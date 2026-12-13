@@ -324,7 +324,10 @@ test('o gestor acompanha os alvarás por registar e emite alertas', async () => 
   assert.equal(dialog().getAttribute('aria-describedby'), 'dialog-body');
   // O foco vai para «Fechar», mesmo quando o resultado substitui a confirmação.
   assert.equal(document.activeElement?.textContent, 'Fechar');
-  assert.match(dialogBody(), /Alerta emitido\. O proprietário recebe o email dentro de uma hora\./);
+  assert.match(
+    dialogBody(),
+    /Alerta do alvará 1\/2026 emitido\. O proprietário recebe o email dentro de uma hora\./,
+  );
   assert.doesNotMatch(main(), /O proprietário recebe o email/);
   // A lista volta a ser pedida depois do alerta.
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
@@ -381,6 +384,40 @@ test('outro erro ao emitir o alerta pede para tentar novamente', async () => {
   assert.equal(dialogTitle(), 'Alerta não emitido');
   assert.equal(alertCalls(fetch).length, 1);
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
+});
+
+test('o resultado de um alerta lento espera que feche a confirmação aberta entretanto', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing'), permit(2, 'missing')] });
+  // O alerta do alvará 1 fica pendente até o teste o soltar.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (url === '/api/permits/1/alerts') await gate;
+    return reply(url, init);
+  });
+  await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 2/));
+  await act(async () => rowButton('Rua de Viseu 1', 'Emitir alerta').click());
+  await confirmDialog('Emitir alerta');
+  await act(async () => rowButton('Rua de Viseu 2', 'Emitir alerta').click());
+  assert.match(dialog().textContent, /Condomínio Viseu 2/);
+
+  // A resposta do alvará 1 chega com a confirmação do 2 aberta: não a substitui.
+  await act(async () => release());
+  await until(() => assert.equal(alertCalls(fetch).length, 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.equal(dialogTitle(), 'Emitir alerta ao proprietário');
+  assert.match(dialog().textContent, /Condomínio Viseu 2/);
+
+  // Confirmado o 2, aparece o resultado do 1 e, ao fechá-lo, o do 2, cada um com o seu alvará.
+  await confirmDialog('Emitir alerta');
+  await until(() => assert.match(dialogBody(), /Alerta do alvará 1\/2026 emitido\./));
+  await confirmDialog('Fechar');
+  await until(() => assert.match(dialogBody(), /Alerta do alvará 2\/2026 emitido\./));
 });
 
 test('um alerta que só responde depois de mudar de página não abre o resultado', async () => {

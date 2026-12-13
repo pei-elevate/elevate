@@ -424,6 +424,35 @@ test('se a API falhar, a janela avisa e deixa tentar de novo', async () => {
   assert.equal(document.querySelector('#dialog-title').textContent, 'Correção registada');
 });
 
+test('uma descarga que falha com a correção aberta não apaga o que se escreveu', async () => {
+  const fetch = stubApi();
+  // A descarga fica pendente até o teste a soltar, e depois falha.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (/\/report$/.test(String(url))) {
+      await gate;
+      return new Response('{}', { status: 500 });
+    }
+    return reply(url, init);
+  });
+  await mount('manutencao');
+
+  await click('Descarregar relatório 01.05.0285');
+  await openCorrection();
+  await typeNotes('Porta reparada.');
+  await act(async () => release());
+  await settle();
+
+  assert.equal(notes()?.value, 'Porta reparada.');
+  await click('Cancelar');
+  assert.ok(dialog().open);
+  assert.equal(document.querySelector('#dialog-title').textContent, 'Relatório não descarregado');
+});
+
 test('cancelar fecha a janela sem enviar nada', async () => {
   const fetch = stubApi();
   await mount('manutencao');

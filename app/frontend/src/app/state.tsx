@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router';
 import type { ReactNode } from 'react';
 import { navigation } from '@/app/navigation';
@@ -172,9 +180,17 @@ function useModel(initialRole: Role) {
   const [origin, setOrigin] = useState<Origin | null>(null);
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
   const [dashboardView, setDashboardView] = useState<Partial<Record<Role, DashboardView>>>({});
-  const [modal, setModal] = useState<Modal | null>(null);
+  const [modal, setModalState] = useState<Modal | null>(null);
+  // A janela aberta agora, para as respostas da API que chegam depois (o estado ficaria antigo).
+  const shown = useRef<Modal | null>(null);
+  // Resultados que chegaram com outra janela aberta: aparecem, por ordem, quando ela fechar.
+  const waiting = useRef<Modal[]>([]);
   // Conta as mudanças de página ou de perfil: um resultado que chega depois de sair é descartado.
   const visits = useRef(0);
+  const setModal = useCallback((next: Modal | null) => {
+    shown.current = next;
+    setModalState(next);
+  }, []);
   const dirty = useRef(false);
   const previous = useRef(location.key);
   const previousPage = useRef(`${route.role}${location.pathname}`);
@@ -201,12 +217,13 @@ function useModel(initialRole: Role) {
     // Uma janela pertence à página e ao perfil onde foi aberta: ao sair, fecha-se sem correr o
     // onClose (quem saiu já escolheu para onde ir).
     visits.current += 1;
+    waiting.current = [];
     setModal(null);
     requestAnimationFrame(() => {
       main.current?.querySelector<HTMLElement>('h1')?.focus();
       window.scrollTo(0, 0);
     });
-  }, [location.key, location.pathname, route.role]);
+  }, [location.key, location.pathname, route.role, setModal]);
   useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty.current) {
@@ -350,15 +367,27 @@ function useModel(initialRole: Role) {
     else go(fallback, id, route.role, null, true);
   }
 
+  // Fechada uma janela, mostra o resultado seguinte que estava à espera.
+  useEffect(() => {
+    if (modal) return;
+    const next = waiting.current.shift();
+    if (next) setModal(next);
+  }, [modal, setModal]);
+
   /**
-   * Para ações que esperam pela API: chamada quando a ação começa, devolve uma função que abre
-   * a janela só se ainda se estiver na mesma página e perfil.
+   * Para ações que esperam pela API: chamada quando a ação começa, devolve uma função que mostra
+   * o resultado só se ainda se estiver na mesma página e perfil. Se entretanto se abriu outra
+   * janela, o resultado espera que ela feche; a janela que lançou a ação (ex.: o formulário da
+   * correção) pode ser substituída por ele.
    */
   function modalHere() {
     const visit = visits.current;
+    const owner = shown.current;
 
     return (next: Modal) => {
-      if (visits.current === visit) setModal(next);
+      if (visits.current !== visit) return;
+      if (shown.current === null || shown.current === owner) setModal(next);
+      else waiting.current.push(next);
     };
   }
 
