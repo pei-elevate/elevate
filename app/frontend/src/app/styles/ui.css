@@ -384,8 +384,8 @@ tbody tr:hover {
   background: #fbfdfd;
 }
 
-/* Mais pequena e leve do que um botão (que é retangular, maior e a negrito): mostra um estado,
-   não é para clicar. A fonte só tem Regular e Bold, por isso o leve é o 400. */
+/* Mais pequena do que um botão (que é retangular, maior, de cor sólida e com ícone): mostra um
+   estado, não é para clicar. */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -394,7 +394,7 @@ tbody tr:hover {
   padding: 3px 10px;
   font-size: 13px;
   line-height: 1.25;
-  font-weight: 400;
+  font-weight: 700;
   background: #e8eef0;
   color: #3d5660;
   white-space: nowrap;

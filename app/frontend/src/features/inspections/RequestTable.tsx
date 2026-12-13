@@ -95,6 +95,7 @@ export function RequestTable({
                         variant="primary"
                         onClick={() => s.go('agendar', String(r.key ?? r.id))}
                       >
+                        <Icon name="calendar" />
                         Agendar
                       </Button>
                     ) : r.status === 'Agendado' ? (
@@ -103,6 +104,7 @@ export function RequestTable({
                         variant="primary"
                         onClick={() => s.go('resultado', String(r.key ?? r.id))}
                       >
+                        <Icon name="tick" />
                         Submeter resultado
                       </Button>
                     ) : (
