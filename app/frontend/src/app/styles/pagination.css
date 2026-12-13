@@ -77,16 +77,23 @@
   outline-offset: 2px;
 }
 
+/* Os dois triângulos estão sempre lá, por isso mudar de estado não alarga a coluna nem o
+   cabeçalho. Sem ordenação ficam os dois na cor discreta; ordenada, o da direção fica na cor
+   principal e o outro quase desaparece. */
 .sort-indicator {
-  /* Largura fixa: trocar ↕ por ▲ ou ▼ não alarga a coluna. */
-  display: inline-block;
-  width: 1em;
-  text-align: center;
-  color: var(--muted);
-  font-size: 11px;
+  display: block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 16px;
+  fill: var(--muted);
 }
 
-th[aria-sort="ascending"] .sort-indicator,
-th[aria-sort="descending"] .sort-indicator {
-  color: var(--petrol);
+th[aria-sort="ascending"] .sort-up,
+th[aria-sort="descending"] .sort-down {
+  fill: var(--petrol);
+}
+
+th[aria-sort="ascending"] .sort-down,
+th[aria-sort="descending"] .sort-up {
+  fill: #c3d2d7;
 }

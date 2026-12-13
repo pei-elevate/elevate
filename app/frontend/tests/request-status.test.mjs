@@ -241,10 +241,10 @@ test('o gestor ordena pela data da inspeção', async () => {
   const fetch = stubApi(() => requests);
   await mount('gestor', '/pedidos');
 
-  await press('Data da inspeção↕');
+  await press('Data da inspeção');
   assert.equal(requestCalls(fetch).at(-1).get('sort'), 'scheduled_at');
   assert.equal(requestCalls(fetch).at(-1).get('dir'), 'asc');
-  await press('Data da inspeção▲');
+  await press('Data da inspeção');
   assert.equal(requestCalls(fetch).at(-1).get('dir'), 'desc');
 });
 
