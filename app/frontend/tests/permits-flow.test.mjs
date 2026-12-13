@@ -322,10 +322,9 @@ test('o gestor acompanha os alvarás por registar e emite alertas', async () => 
   assert.ok(dialog().open);
   assert.ok(dialog().classList.contains('success'));
   assert.equal(dialog().getAttribute('aria-describedby'), 'dialog-body');
-  assert.match(
-    dialogBody(),
-    /Alerta emitido\. O proprietário recebe o email dentro de uma hora\./,
-  );
+  // O foco vai para «Fechar», mesmo quando o resultado substitui a confirmação.
+  assert.equal(document.activeElement?.textContent, 'Fechar');
+  assert.match(dialogBody(), /Alerta emitido\. O proprietário recebe o email dentro de uma hora\./);
   assert.doesNotMatch(main(), /O proprietário recebe o email/);
   // A lista volta a ser pedida depois do alerta.
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
@@ -375,6 +374,11 @@ test('outro erro ao emitir o alerta pede para tentar novamente', async () => {
   await until(() => assert.equal(dialogTitle(), 'Alerta não emitido'));
   assert.ok(dialog().classList.contains('danger'));
   assert.match(dialogBody(), /Não foi possível emitir o alerta\. Tente novamente\./);
+  // No browser, o «close» da confirmação chega depois de a API responder (aqui, logo): esse
+  // evento atrasado não pode fechar o resultado que entretanto abriu.
+  await act(async () => dialog().dispatchEvent(new Event('close')));
+  assert.ok(dialog().open);
+  assert.equal(dialogTitle(), 'Alerta não emitido');
   assert.equal(alertCalls(fetch).length, 1);
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
 });

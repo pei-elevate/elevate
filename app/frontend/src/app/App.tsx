@@ -36,6 +36,10 @@ function Interface() {
     // Um modal pode substituir outro já aberto (ex.: confirmação seguida do resultado).
     if (s.modal) {
       if (!dialog.current?.open) dialog.current?.showModal();
+      // No resultado, o foco vai para «Fechar»: é a única ação, e o botão da confirmação que o
+      // abriu já não existe.
+      if (s.modal.kind === 'result')
+        dialog.current?.querySelector<HTMLElement>('.form-actions .button')?.focus();
     } else dialog.current?.close();
   }, [s.modal]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a rota é o gatilho, fecha o menu móvel quando a página muda
@@ -228,7 +232,11 @@ function Interface() {
         aria-labelledby="dialog-title"
         aria-describedby={modal?.kind === 'result' ? 'dialog-body' : undefined}
         onCancel={s.closeModal}
-        onClose={s.closeModal}
+        // O «close» chega depois do fecho; se entretanto se abriu outra janela (ex.: o resultado
+        // de uma confirmação), o evento é da anterior e não fecha a nova.
+        onClose={() => {
+          if (!dialog.current?.open) s.closeModal();
+        }}
       >
         <div className="dialog-header">
           <h2 id="dialog-title">{modal?.title}</h2>

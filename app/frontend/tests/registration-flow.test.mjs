@@ -255,7 +255,9 @@ test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
   await until(() => assert.equal(dialogTitle(), 'Registo corrigido'));
   assert.match(dialogBody(), /Registo corrigido e novamente submetido para validação\./);
   await act(async () =>
-    [...container.querySelectorAll('dialog button')].find((b) => b.textContent === 'Fechar').click(),
+    [...container.querySelectorAll('dialog button')]
+      .find((b) => b.textContent === 'Fechar')
+      .click(),
   );
   await until(() => assert.equal(router.state.location.pathname, '/elevadores'));
   const [[url, init]] = saves(fetch);

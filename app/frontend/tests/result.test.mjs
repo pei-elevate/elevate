@@ -99,7 +99,6 @@ async function mount(path) {
 }
 
 const main = () => document.querySelector('main').textContent;
-const page = () => document.body.textContent;
 const dialogTitle = () => document.querySelector('#dialog-title').textContent;
 const dialogBody = () => document.querySelector('#dialog-body').textContent;
 
