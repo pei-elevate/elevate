@@ -1,9 +1,8 @@
 import { getElevator, toElevator } from '@/features/elevators/api';
+import { ElevatorLoading } from '@/features/elevators/ElevatorLoading';
 import { elevatorDataSections } from '@/features/elevators/elevatorData';
 import { detailPage, listLabel, listPage } from '@/features/elevators/links';
 import { elevatorKey, useElevatorResource } from '@/features/elevators/useElevatorResource';
-import { Banner } from '@/shared/ui/Banner';
-import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
@@ -19,27 +18,18 @@ export function ElevatorDataPage() {
   const role = s.route.role;
   const key = elevatorKey(s.route.id);
   const detail = useElevatorResource(getElevator, role, key);
-  // A origem da ficha (ex.: «Inspeções reprovadas») segue para lá ao voltar.
+  // A origem da ficha (o painel do proprietário) segue para lá ao voltar.
   const toList = () => s.go(s.origin?.page || listPage(role));
   const toDetails = () => s.go(detailPage(role), s.route.id, role, s.origin);
 
-  if (key === null || detail.error === 'not_found')
+  if (key === null || detail.error === 'not_found' || !detail.data)
     return (
-      <>
-        <Heading title="Elevador não encontrado" />
-        <Button onClick={() => s.go(listPage(role))}>Voltar aos elevadores</Button>
-      </>
-    );
-  if (!detail.data)
-    return (
-      <>
-        <Heading title="A carregar elevador…" />
-        {detail.error && (
-          <Banner tone="warning" action={<Button onClick={detail.retry}>Tentar de novo</Button>}>
-            Não foi possível carregar o elevador.
-          </Banner>
-        )}
-      </>
+      <ElevatorLoading
+        notFound={key === null || detail.error === 'not_found'}
+        error={detail.error}
+        onRetry={detail.retry}
+        onBack={() => s.go(listPage(role))}
+      />
     );
 
   const e = toElevator(detail.data);

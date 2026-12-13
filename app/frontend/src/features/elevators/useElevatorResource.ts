@@ -6,7 +6,7 @@ import type { Role } from '@/shared/auth/roles';
 export type LoadError = 'not_found' | 'failed' | null;
 
 /**
- * Pede um recurso do elevador `key` e guarda-o, com o erro (404 → «não encontrado»).
+ * Pede um recurso do elevador `key` e guarda-o, com o erro (404 ou 403 → «não encontrado»).
  * Com `key` null não faz pedido. `fetcher` tem de ser estável (uma função do módulo).
  */
 export function useElevatorResource<T>(
@@ -28,7 +28,11 @@ export function useElevatorResource<T>(
     return load(
       () => fetcher(role, key),
       (value) => setData(() => value),
-      (e) => setError(e instanceof ApiError && e.status === 404 ? 'not_found' : 'failed'),
+      // 403 (perfil sem acesso aos elevadores) é como 404: tentar de novo não adianta.
+      (e) =>
+        setError(
+          e instanceof ApiError && (e.status === 404 || e.status === 403) ? 'not_found' : 'failed',
+        ),
     );
   }, [fetcher, role, key, reloads]);
 

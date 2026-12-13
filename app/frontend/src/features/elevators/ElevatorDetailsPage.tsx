@@ -7,6 +7,7 @@ import {
   toInspectionRow,
   toNotice,
 } from '@/features/elevators/api';
+import { ElevatorLoading } from '@/features/elevators/ElevatorLoading';
 import { listLabel, listPage } from '@/features/elevators/links';
 import type { Elevator } from '@/features/elevators/types';
 import { noticeModal } from '@/features/notices/noticeModal';
@@ -68,23 +69,14 @@ export function ElevatorDetailsPage() {
   const [tab, setTab] = useState('Inspeções');
   const back = () => s.go(listPage(role));
 
-  if (key === null || detail.error === 'not_found')
+  if (key === null || detail.error === 'not_found' || !detail.data)
     return (
-      <>
-        <Heading title="Elevador não encontrado" />
-        <Button onClick={back}>Voltar aos elevadores</Button>
-      </>
-    );
-  if (!detail.data)
-    return (
-      <>
-        <Heading title="A carregar elevador…" />
-        {detail.error && (
-          <Banner tone="warning" action={<Button onClick={detail.retry}>Tentar de novo</Button>}>
-            Não foi possível carregar o elevador.
-          </Banner>
-        )}
-      </>
+      <ElevatorLoading
+        notFound={key === null || detail.error === 'not_found'}
+        error={detail.error}
+        onRetry={detail.retry}
+        onBack={back}
+      />
     );
 
   const data = detail.data;

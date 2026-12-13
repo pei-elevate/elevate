@@ -559,10 +559,10 @@ async function crumb(label) {
 const sectionTitles = () =>
   [...document.querySelectorAll('main .panel-heading h2')].map((h) => h.textContent);
 
-for (const [role, path] of [
-  ['proprietario', '/detalhes/1'],
-  ['manutencao', '/detalhes/1'],
-  ['gestor', '/historico/1'],
+for (const [role, path, menu] of [
+  ['proprietario', '/detalhes/1', 'Os meus elevadores'],
+  ['manutencao', '/detalhes/1', 'Painel geral'],
+  ['gestor', '/historico/1', 'Elevadores registados'],
 ]) {
   test(`«Ver todos os dados» abre uma página com endereço (${role})`, async () => {
     stubApi(api);
@@ -580,7 +580,7 @@ for (const [role, path] of [
       'Registo',
     ]);
     // O menu continua na lista de elevadores.
-    assert.ok(document.querySelector('.nav-item.active'));
+    assert.equal(document.querySelector('.nav-item.active')?.textContent, menu);
   });
 }
 
@@ -653,6 +653,51 @@ test('aberta pelo endereço, a página dos dados volta à ficha e à lista', asy
   await click('Ver todos os dados');
   await crumb('Os meus elevadores');
   assert.equal(router.state.location.pathname, '/elevadores');
+});
+
+test('aberta pelo endereço, «Voltar» duas vezes chega à lista sem ciclo', async () => {
+  stubApi(api);
+  const { router } = await mount('gestor', '/dados/1');
+
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/historico/1');
+  // A ficha substituiu a página dos dados: não há para onde voltar atrás.
+  assert.equal(router.state.historyAction, 'REPLACE');
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/cadastro');
+  assert.equal(router.state.historyAction, 'REPLACE');
+});
+
+test('com a ficha recarregada, ficha → dados → Voltar → Voltar chega à lista', async () => {
+  stubApi(api);
+  const { router } = await mount('gestor', '/historico/1');
+
+  await click('Ver todos os dados');
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/historico/1');
+  // A ficha é a primeira entrada: «Voltar» não pode sair da app.
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/cadastro');
+});
+
+test('dados aberta pelo endereço → ficha → dados → Voltar → Voltar chega à lista', async () => {
+  stubApi(api);
+  const { router } = await mount('proprietario', '/dados/1');
+
+  await click('← Voltar');
+  await click('Ver todos os dados');
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/detalhes/1');
+  await click('← Voltar');
+  assert.equal(router.state.location.pathname, '/elevadores');
+});
+
+test('um perfil sem acesso aos elevadores vê «não encontrado», sem tentar de novo', async () => {
+  stubApi({ ...api, '/elevators/1': 403 });
+  await mount('inspecao', '/dados/1');
+
+  assert.match(main(), /Elevador não encontrado/);
+  assert.doesNotMatch(main(), /Tentar de novo/);
 });
 
 test('a página dos dados mantém a origem da ficha', async () => {
