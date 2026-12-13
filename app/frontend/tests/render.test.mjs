@@ -20,7 +20,7 @@ test('ecrãs e rotas do protótipo', async () => {
     ['manutencao', '/painel', 'Painel geral'],
     ['manutencao', '/elevadores', 'Elevadores registados'],
     ['manutencao', '/detalhes/1', 'A carregar elevador…'],
-    ['manutencao', '/inspecoes', 'Inspeções'],
+    ['manutencao', '/inspecoes', 'Pedidos de inspeção'],
     ['manutencao', '/registar', 'Registar elevador'],
     ['manutencao', '/reprovadas', 'Inspeções reprovadas'],
     ['manutencao', '/reclamacoes', 'Reclamações'],

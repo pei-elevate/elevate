@@ -170,14 +170,25 @@ test('a empresa de manutenção vê os pedidos da API e as visitas agendadas', a
   const fetch = stubApi(() => requests);
   await mount('manutencao', '/inspecoes');
 
-  // A lista pede só os por agendar; as visitas, os agendados; os prazos, os que vão vencer.
+  // A lista pede os que ainda não estão concluídos; as visitas, os agendados; os prazos, os que vão vencer.
   const urls = fetch.mock.calls.map(([url]) => String(url));
-  assert.ok(urls.includes('/api/inspections/requests?page=1&size=10&status=awaiting_scheduling'));
+  assert.ok(urls.includes('/api/inspections/requests?open=true&page=1&size=10'));
   assert.ok(urls.includes('/api/inspections/requests?page=1&size=5&status=scheduled'));
   assert.ok(urls.includes('/api/elevators?page=1&size=5&status=due_soon'));
 
-  // A tabela só mostra os que ainda não estão agendados.
-  assert.match(main(), /2026\/0388/);
+  // A tabela mostra a data da inspeção: «—» enquanto não está marcada.
+  const table = document.querySelector('main table');
+  const column = [...table.querySelectorAll('th')].findIndex((th) =>
+    th.textContent.startsWith('Data da inspeção'),
+  );
+  const dates = [...table.querySelectorAll('tbody tr')].map((tr) => [
+    tr.querySelector('strong').textContent,
+    tr.children[column]?.textContent,
+  ]);
+  assert.deepEqual(dates, [
+    ['2026/0388', '—'],
+    ['2026/0341', '19/11/202610:00'],
+  ]);
   assert.match(main(), /Rua do Gravito 18/);
   // O n.º DGE vem da API, não dos dados de exemplo.
   assert.match(main(), /DGE-99154/);

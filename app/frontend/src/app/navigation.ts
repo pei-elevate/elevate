@@ -9,7 +9,7 @@ export const navigation: Record<Role, [string, string, string][]> = {
     ['painel', 'Painel geral', 'dashboard'],
     ['elevadores', 'Elevadores registados', 'elevators'],
     ['registar', 'Registar elevador', 'register'],
-    ['inspecoes', 'Inspeções', 'calendar'],
+    ['inspecoes', 'Pedidos de inspeção', 'calendar'],
     ['reprovadas', 'Inspeções reprovadas', 'failed'],
     ['reclamacoes', 'Reclamações', 'complaints'],
   ],
