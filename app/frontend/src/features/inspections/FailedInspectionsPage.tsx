@@ -169,7 +169,8 @@ export function FailedInspectionsPage() {
                   <td>
                     {!f.resolved ? (
                       <Button variant="primary" className="nowrap" onClick={() => correct(f)}>
-                        <span aria-hidden="true">✓</span> Corrigido
+                        <Icon name="tick" />
+                        Corrigido
                       </Button>
                     ) : (
                       <span className="muted">Correção comunicada</span>

@@ -7,6 +7,7 @@ import { formatDate, localToday } from '@/shared/lib/dates';
 import { Badge } from '@/shared/ui/Badge';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
+import { Icon } from '@/shared/ui/Icon';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
@@ -157,11 +158,15 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="search" />
                           Analisar
                         </Button>
                       ) : blockedUntil ? (
                         <>
-                          <Button disabled>Reemitir alerta</Button>
+                          <Button disabled>
+                            <Icon name="bell" />
+                            Reemitir alerta
+                          </Button>
                           <small>Pode reemitir a partir de {formatDate(blockedUntil)}</small>
                         </>
                       ) : alerted ? (
@@ -175,6 +180,7 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="bell" />
                           Reemitir alerta
                         </Button>
                       ) : (
@@ -188,6 +194,7 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="bell" />
                           Emitir alerta ao proprietário
                         </Button>
                       )}

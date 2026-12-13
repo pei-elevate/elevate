@@ -3,6 +3,7 @@ import { formatDate } from '@/shared/lib/dates';
 import { normalize } from '@/shared/lib/text';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
+import { Icon } from '@/shared/ui/Icon';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
@@ -79,6 +80,7 @@ export function ComplaintsPage() {
               <td>
                 {s.canResolveComplaint(complaint.id) ? (
                   <Button onClick={() => s.resolveComplaint(complaint.id)}>
+                    <Icon name="tick" />
                     Assinalar como resolvida
                   </Button>
                 ) : complaint.responded ? (
