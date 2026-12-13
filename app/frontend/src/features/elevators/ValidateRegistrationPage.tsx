@@ -94,6 +94,7 @@ export function ValidateRegistrationPage() {
           s.setModal(
             approve
               ? {
+                  kind: 'result',
                   title: 'Registo aprovado',
                   body: (
                     <>
@@ -103,8 +104,10 @@ export function ValidateRegistrationPage() {
                       </p>
                     </>
                   ),
+                  tone: 'success',
                 }
               : {
+                  kind: 'result',
                   title: 'Registo rejeitado',
                   body: (
                     <>
@@ -118,7 +121,12 @@ export function ValidateRegistrationPage() {
                 },
           );
         } catch (e) {
-          s.setModal({ title: 'Decisão não guardada', body: decisionError(e), tone: 'danger' });
+          s.setModal({
+            kind: 'result',
+            title: 'Decisão não guardada',
+            body: decisionError(e),
+            tone: 'danger',
+          });
           retry();
         }
       },

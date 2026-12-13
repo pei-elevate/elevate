@@ -5,12 +5,23 @@ import { Button } from '@/shared/ui/Button';
 import { Icon } from '@/shared/ui/Icon';
 import { Page } from '@/app/Page';
 import { PrototypeProvider, usePrototype } from '@/app/state';
+import type { Modal } from '@/app/state';
 import { navigation } from '@/app/navigation';
 import { roles } from '@/shared/auth/roles';
 import type { Role } from '@/shared/auth/roles';
 
+/** Classes da janela: o resultado leva o tom (success/danger); os outros, bare e danger. */
+function dialogClass(modal: Modal | null) {
+  if (modal?.kind === 'result') return `result ${modal.tone}`;
+  if (modal?.kind === 'content' && modal.bare) return 'bare';
+  if (modal?.kind === 'confirm') return modal.tone;
+
+  return undefined;
+}
+
 function Interface() {
   const s = usePrototype();
+  const { modal } = s;
   const [menu, setMenu] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const { role, page } = s.route;
@@ -45,6 +56,7 @@ function Interface() {
 
   function help() {
     s.setModal({
+      kind: 'content',
       title: 'Ajuda ao protótipo',
       body: (
         <>
@@ -221,40 +233,50 @@ function Interface() {
       </main>
       <dialog
         ref={dialog}
-        className={[s.modal?.bare && 'bare', s.modal?.tone].filter(Boolean).join(' ') || undefined}
+        className={dialogClass(modal)}
         aria-labelledby="dialog-title"
-        onCancel={() => s.setModal(null)}
-        onClose={() => s.setModal(null)}
+        aria-describedby={modal?.kind === 'result' ? 'dialog-body' : undefined}
+        onCancel={s.closeModal}
+        onClose={s.closeModal}
       >
         <div className="dialog-header">
-          <h2 id="dialog-title">{s.modal?.title}</h2>
-          <button
-            className="close-dialog"
-            aria-label="Fechar janela"
-            onClick={() => s.setModal(null)}
-          >
+          <h2 id="dialog-title">{modal?.title}</h2>
+          <button className="close-dialog" aria-label="Fechar janela" onClick={s.closeModal}>
             ×
           </button>
         </div>
-        <div className="dialog-body">{s.modal?.body}</div>
-        {!s.modal?.bare && (
+        <div className="dialog-body" id="dialog-body">
+          {modal?.kind === 'result' && (
+            <span className="result-icon" aria-hidden="true">
+              {modal.tone === 'success' ? '✓' : '✕'}
+            </span>
+          )}
+          {modal?.body}
+        </div>
+        {modal?.kind === 'confirm' ? (
           <div className="form-actions">
-            <Button onClick={() => s.setModal(null)}>
-              {s.modal?.confirm ? 'Cancelar' : 'Fechar'}
+            <Button onClick={s.closeModal}>Cancelar</Button>
+            <Button
+              className="primary"
+              onClick={() => {
+                s.setModal(null);
+                modal.confirm();
+              }}
+            >
+              {modal.label}
             </Button>
-            {s.modal?.confirm && (
-              <Button
-                className="primary"
-                onClick={() => {
-                  const action = s.modal?.confirm;
-                  s.setModal(null);
-                  action?.();
-                }}
-              >
-                {s.modal.label || 'Confirmar'}
-              </Button>
-            )}
           </div>
+        ) : (
+          !(modal?.kind === 'content' && modal.bare) && (
+            <div className="form-actions">
+              <Button
+                className={modal?.kind === 'result' ? 'primary' : undefined}
+                onClick={s.closeModal}
+              >
+                Fechar
+              </Button>
+            </div>
+          )
         )}
       </dialog>
     </div>

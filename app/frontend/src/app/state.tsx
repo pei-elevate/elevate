@@ -168,15 +168,7 @@ function useModel(initialRole: Role) {
   const [origin, setOrigin] = useState<Origin | null>(null);
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
   const [dashboardView, setDashboardView] = useState<Partial<Record<Role, DashboardView>>>({});
-  const [modal, setModal] = useState<{
-    title: string;
-    body: ReactNode;
-    confirm?: () => void;
-    label?: string;
-    // Sem botão «Fechar» no rodapé: fecha-se apenas pela cruz.
-    bare?: boolean;
-    tone?: 'danger';
-  } | null>(null);
+  const [modal, setModal] = useState<Modal | null>(null);
   const dirty = useRef(false);
   const previous = useRef(location.key);
   const previousPage = useRef(`${route.role}${location.pathname}`);
@@ -202,6 +194,9 @@ function useModel(initialRole: Role) {
     const page = `${route.role}${location.pathname}`;
     if (previousPage.current === page) return;
     previousPage.current = page;
+    // Uma janela pertence à página e ao perfil onde foi aberta: ao sair, fecha-se sem correr o
+    // onClose (quem saiu já escolheu para onde ir).
+    setModal(null);
     requestAnimationFrame(() => {
       main.current?.querySelector<HTMLElement>('h1')?.focus();
       window.scrollTo(0, 0);
@@ -337,6 +332,13 @@ function useModel(initialRole: Role) {
     setMessage(text);
   }
 
+  /** Fecho pedido pelo utilizador (Fechar, Esc ou ×): no resultado, corre o onClose a seguir. */
+  function closeModal() {
+    const after = modal?.kind === 'result' ? modal.onClose : undefined;
+    setModal(null);
+    after?.();
+  }
+
   function confirm(
     title: string,
     body: ReactNode,
@@ -344,7 +346,7 @@ function useModel(initialRole: Role) {
     label = 'Confirmar',
     tone?: 'danger',
   ) {
-    setModal({ title, body, confirm: action, label, tone });
+    setModal({ kind: 'confirm', title, body, confirm: action, label, tone });
   }
 
   function canResolveComplaint(id: string) {
@@ -369,6 +371,7 @@ function useModel(initialRole: Role) {
   function report(id: string, result = 'Aprovada', file?: File, bare = false) {
     const uploaded = file;
     setModal({
+      kind: 'content',
       title: `Relatório — ${id}`,
       bare,
       body: (
@@ -446,6 +449,7 @@ function useModel(initialRole: Role) {
     setMessage,
     modal,
     setModal,
+    closeModal,
     dirty,
     main,
     notify,
@@ -453,6 +457,31 @@ function useModel(initialRole: Role) {
     report,
   };
 }
+
+/**
+ * A janela da app, num de três tipos:
+ * - content: conteúdo para ler (ajuda, relatório, dados); `bare` tira o «Fechar» do rodapé;
+ * - confirm: pergunta antes de uma ação, com Cancelar e o botão da ação;
+ * - result: o resultado de uma ação, com um ícone de sucesso ou de erro; `onClose` corre
+ *   quando o utilizador a fecha (ex.: um formulário volta à lista).
+ */
+export type Modal =
+  | { kind: 'content'; title: string; body: ReactNode; bare?: boolean }
+  | {
+      kind: 'confirm';
+      title: string;
+      body: ReactNode;
+      confirm: () => void;
+      label: string;
+      tone?: 'danger';
+    }
+  | {
+      kind: 'result';
+      title: string;
+      body: ReactNode;
+      tone: 'success' | 'danger';
+      onClose?: () => void;
+    };
 
 const Context = createContext<ReturnType<typeof useModel> | null>(null);
 

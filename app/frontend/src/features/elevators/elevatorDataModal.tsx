@@ -62,6 +62,7 @@ export function elevatorDataModal(a: ApiElevator) {
   ];
 
   return {
+    kind: 'content' as const,
     title: `Dados do elevador ${a.internal_reference}`,
     body: (
       <>

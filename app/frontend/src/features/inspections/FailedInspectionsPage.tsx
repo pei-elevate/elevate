@@ -59,6 +59,7 @@ export function FailedInspectionsPage() {
   // «Assinalar como corrigido»: ao confirmar, a lista e o contador do menu voltam a ser pedidos.
   function correct(f: FailedInspection) {
     s.setModal({
+      kind: 'content',
       title: 'Assinalar como corrigido',
       bare: true,
       body: (

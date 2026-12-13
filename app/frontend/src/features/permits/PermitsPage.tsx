@@ -62,9 +62,19 @@ export function PermitsPage() {
   async function sendAlert(id: number) {
     try {
       await alertPermitOwner(s.route.role, id);
-      s.notify('Alerta emitido. O proprietário recebe o email dentro de uma hora.');
+      s.setModal({
+        kind: 'result',
+        title: 'Alerta emitido',
+        body: 'Alerta emitido. O proprietário recebe o email dentro de uma hora.',
+        tone: 'success',
+      });
     } catch (error) {
-      s.notify(alertError(error));
+      s.setModal({
+        kind: 'result',
+        title: 'Alerta não emitido',
+        body: alertError(error),
+        tone: 'danger',
+      });
     }
     s.reloadPermits();
   }
