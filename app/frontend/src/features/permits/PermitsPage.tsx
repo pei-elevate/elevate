@@ -148,6 +148,7 @@ export function PermitsPage() {
                     <td>
                       {p.status === 'pending' ? (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.go(
                               'validacoes',
@@ -163,7 +164,7 @@ export function PermitsPage() {
                         </Button>
                       ) : blockedUntil ? (
                         <>
-                          <Button disabled>
+                          <Button variant="primary" disabled>
                             <Icon name="bell" />
                             Reemitir alerta
                           </Button>
@@ -171,6 +172,7 @@ export function PermitsPage() {
                         </>
                       ) : alerted ? (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.confirm(
                               'Emitir alerta ao proprietário',
@@ -185,6 +187,7 @@ export function PermitsPage() {
                         </Button>
                       ) : (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.confirm(
                               'Emitir alerta ao proprietário',

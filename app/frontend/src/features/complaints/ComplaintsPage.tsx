@@ -79,7 +79,7 @@ export function ComplaintsPage() {
               </td>
               <td>
                 {s.canResolveComplaint(complaint.id) ? (
-                  <Button onClick={() => s.resolveComplaint(complaint.id)}>
+                  <Button variant="primary" onClick={() => s.resolveComplaint(complaint.id)}>
                     <Icon name="tick" />
                     Assinalar como resolvida
                   </Button>
