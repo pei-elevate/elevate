@@ -121,6 +121,8 @@ function stubApi({
     if (url === '/api/elevators/counts') return json({ total: 0, by_status: {} });
     if (url === '/api/elevators/indicators')
       return json({ pending_validations: 0, urgent_notices: 0, overdue_inspections: 0 });
+    if (url.startsWith('/api/elevators/calendar'))
+      return json({ inspections: [], certificates: [] });
     if (url === '/api/inspections/requests/counts') return json({ total: 0, by_status: {} });
     if (url === '/api/inspections/assigned/counts') return json({ total: 0, by_status: {} });
 
@@ -384,7 +386,7 @@ test('voltar ao separador também atualiza as listas da manutenção', async () 
   const submitted = '/registrations?status=pending_approval&status=rejected';
   let visibility = 'visible';
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
-  await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
   await until(() => assert.equal(calls(fetch, submitted), 1));
   await until(() => assert.equal(failedCalls(fetch), 1));
 

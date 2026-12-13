@@ -705,13 +705,9 @@ def test_filter_by_certificate_status_repeatable(
     assert references(response) == ["01.05.0079", "01.05.0112"]
 
 
-def test_filter_by_parish_company_and_year(
-    client: TestClient, db: Session, world: World, in_force: InspectionCompany
-):
+def test_filter_by_parish_and_company(client: TestClient, db: Session, world: World):
     add_elevator(db, world, "02.01.0001", parish="Esgueira")
     add_elevator(db, world, "02.01.0002", parish="Esgueira")
-    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
-    make_request(db, world.elevators["01.05.0247"], "2026/1", in_force, datetime(2026, 3, 1))
 
     assert references(client.get(URL, params={"parish": "Esgueira"}, headers=MANAGER)) == [
         "02.01.0001",
@@ -721,7 +717,6 @@ def test_filter_by_parish_company_and_year(
     assert references(client.get(URL, params={"company": company}, headers=MANAGER)) == [
         "01.05.0247"
     ]
-    assert references(client.get(URL, params={"year": 2025}, headers=MANAGER)) == ["01.05.0079"]
 
 
 def test_sort_by_valid_until_desc_puts_uninspected_last(
@@ -741,6 +736,40 @@ def test_sort_by_valid_until_desc_puts_uninspected_last(
     ]:
         params = {"sort": "valid_until", "dir": direction}
         assert references(client.get(URL, params=params, headers=MANAGER)) == expected
+
+
+def test_sort_by_urgency(
+    client: TestClient, db: Session, world: World, in_force: InspectionCompany
+):
+    """What needs action first: overdue, failed, due soon, never inspected and valid; within
+    each status, the earliest end of the certificate first (ELEV-85)."""
+    today = date.today()
+
+    def inspected(reference: str, days: int | None):
+        result = InspectionResult.FAILED if days is None else InspectionResult.APPROVED
+        valid_until = None if days is None else today + timedelta(days=days)
+        make_inspection(db, add_elevator(db, world, reference), reference, in_force,
+                        today - timedelta(days=700), result, valid_until)  # fmt: skip
+
+    inspected("02.01.0001", 400)
+    inspected("02.01.0002", 300)
+    inspected("02.01.0003", 50)
+    inspected("02.01.0004", 0)
+    inspected("02.01.0005", None)
+    inspected("02.01.0006", -1)
+    inspected("02.01.0007", -90)
+    urgent = [f"02.01.000{n}" for n in (7, 6, 5, 4, 3)]
+    uninspected = ["01.05.0079", "01.05.0112", "01.05.0154"]
+    valid = ["02.01.0002", "02.01.0001"]
+
+    params = {"sort": "urgency", "size": 20}
+    assert references(client.get(URL, params=params, headers=MAINTENANCE_A)) == [
+        *urgent,
+        *uninspected,
+        *valid,
+    ]
+    params = {"sort": "urgency", "size": 5}
+    assert references(client.get(URL, params=params, headers=MAINTENANCE_A)) == urgent
 
 
 def test_sort_by_reference_desc(client: TestClient, world: World):
@@ -770,23 +799,17 @@ def test_owner_only_sees_own_even_when_searching_other_reference(client: TestCli
 # Filter options and counts (ELEV-64)
 
 
-def test_filter_options_only_from_scope(
-    client: TestClient, db: Session, world: World, in_force: InspectionCompany
-):
+def test_filter_options_only_from_scope(client: TestClient, db: Session, world: World):
     add_elevator(db, world, "02.01.0001", parish="Esgueira")
     add_elevator(
         db, world, "02.01.0002", parish="Aradas", maintenance_company_id=world.maintenance_b.id
     )
-    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
-    make_request(db, world.elevators["01.05.0154"], "2026/1", in_force, datetime(2026, 3, 1))
-    make_request(db, world.elevators["01.05.0247"], "2024/1", in_force, datetime(2024, 3, 1))
 
     response = client.get(f"{URL}/filters", headers=MAINTENANCE_A)
     assert response.status_code == 200, response.text
     assert response.json() == {
         "parishes": ["Esgueira", "Glória e Vera Cruz"],
         "maintenance_companies": [{"id": world.maintenance_a.id, "name": "Elevar, Lda."}],
-        "years": [2026, 2025],
     }
 
     manager = client.get(f"{URL}/filters", headers=MANAGER).json()
@@ -795,7 +818,6 @@ def test_filter_options_only_from_scope(
         "Ascende, Lda.",
         "Elevar, Lda.",
     ]
-    assert manager["years"] == [2026, 2025, 2024]
 
 
 def test_counts_cover_every_status(
@@ -910,5 +932,4 @@ def test_owner_without_owner_record_sees_nothing(client: TestClient, db: Session
     assert client.get(f"{URL}/filters", headers=headers).json() == {
         "parishes": [],
         "maintenance_companies": [],
-        "years": [],
     }

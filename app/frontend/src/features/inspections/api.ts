@@ -195,9 +195,16 @@ export async function listRequests(
   return { ...page, items: page.items.map(toTrackedRequest) };
 }
 
-/** Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. */
+/**
+ * Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. O
+ * gestor só vê cinco, e só os que ainda não estão concluídos (ELEV-85).
+ */
 export async function listRecentRequests(role: Role) {
-  const path = withQuery('/inspections/requests', { sort: 'submitted_at', dir: 'desc', size: '6' });
+  const path = withQuery('/inspections/requests', {
+    sort: 'submitted_at',
+    dir: 'desc',
+    ...(role === 'gestor' ? { size: '5', open: 'true' } : { size: '6' }),
+  });
   return (await api<Page<ApiTrackedRequest>>(path, role)).items;
 }
 

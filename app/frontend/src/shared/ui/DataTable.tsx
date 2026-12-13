@@ -13,15 +13,49 @@ export function hasOverflow(el: { scrollWidth: number; clientWidth: number }) {
   return el.scrollWidth > el.clientWidth;
 }
 
+/**
+ * Larguras com o mesmo espaço entre as colunas: cada uma fica com a do seu conteúdo (`natural`)
+ * e o que sobra reparte-se por igual entre elas (a última encosta à direita). Se não couberem,
+ * as mais largas encolhem até à mesma largura, sem passar do mínimo de cada uma (`min`), e o
+ * texto delas passa a ter mais linhas.
+ */
+export function evenWidths(natural: number[], min: number[], available: number) {
+  const sum = (widths: number[]) => widths.reduce((a, b) => a + b, 0);
+  const spare = available - sum(natural);
+  if (spare >= 0)
+    return natural.map((w, i) => (i < natural.length - 1 ? w + spare / (natural.length - 1) : w));
+
+  const capped = (limit: number) => natural.map((w, i) => Math.max(min[i], Math.min(w, limit)));
+  let limit = Math.max(...natural);
+  while (limit > 0 && sum(capped(limit)) > available) limit -= 1;
+
+  return capped(limit);
+}
+
+/** As larguras das colunas com a tabela à largura dada: `max-content` (uma linha) ou `min-content`. */
+function widthsAt(table: HTMLTableElement, width: 'max-content' | 'min-content') {
+  const before = table.style.width;
+  table.style.width = width;
+  const widths = [...(table.tHead?.rows[0]?.cells ?? [])].map((th) =>
+    Math.ceil(th.getBoundingClientRect().width),
+  );
+  table.style.width = before;
+
+  return widths;
+}
+
 export function DataTable({
   headers,
   children,
   stacked = false,
+  even = false,
   sort,
 }: {
   headers: Header[];
   children: ReactNode;
   stacked?: boolean;
+  /** O mesmo espaço entre todas as colunas. */
+  even?: boolean;
   /** Com a ordenação, as colunas com campo passam a ordenar a lista ao clicar. */
   sort?: SortState;
 }) {
@@ -45,14 +79,21 @@ export function DataTable({
   // diante, em percentagem, para acompanharem a largura da janela.
   const [widths, setWidths] = useState<{ cols: string[]; total: number } | null>(null);
   useLayoutEffect(() => {
-    if (!sort || widths) return;
+    if (!(sort || even) || widths) return;
     const table = ref.current?.querySelector('table');
     const hasRows = [...(table?.tBodies[0]?.rows ?? [])].some((row) => row.cells.length > 1);
     if (!table || !hasRows) return;
-    const measured = [...(table.tHead?.rows[0]?.cells ?? [])].map((th) => th.offsetWidth);
-    const total = measured.reduce((a, b) => a + b, 0);
+    const current = [...(table.tHead?.rows[0]?.cells ?? [])].map((th) => th.offsetWidth);
     // Cabeçalho escondido (cartões em ecrãs estreitos): mede-se quando voltar a ser tabela.
-    if (!total) return;
+    if (!current.some(Boolean)) return;
+    const measured = even
+      ? evenWidths(
+          widthsAt(table, 'max-content'),
+          widthsAt(table, 'min-content'),
+          ref.current?.clientWidth ?? 0,
+        )
+      : current;
+    const total = measured.reduce((a, b) => a + b, 0);
     setWidths({ cols: measured.map((w) => `${(w / total) * 100}%`), total });
   });
 

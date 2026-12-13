@@ -11,8 +11,7 @@ export function listPage(role: Role) {
 }
 
 export function listLabel(role: Role) {
-  if (role === 'gestor') return 'Elevadores registados';
-  if (role === 'manutencao') return 'Painel geral';
+  if (role === 'gestor' || role === 'manutencao') return 'Elevadores registados';
   if (role === 'proprietario') return 'Os meus elevadores';
   return 'Elevadores';
 }

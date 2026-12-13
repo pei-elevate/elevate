@@ -14,13 +14,11 @@ import { RequestMarks } from '@/features/inspections/RequestMarks';
 export function RequestTable({
   items,
   assigned = false,
-  open = false,
   unscheduled = false,
   sort,
 }: {
   items: Request[];
   assigned?: boolean;
-  open?: boolean;
   /**
    * Só pedidos por agendar (da empresa de inspeção): o estado e a data da inspeção seriam iguais
    * em todas as linhas, por isso essas colunas saem. Estes pedidos não trazem avisos.
@@ -37,8 +35,8 @@ export function RequestTable({
     'Morada / EMA',
     'Âmbito',
     ...(unscheduled ? [] : ['Estado']),
-    ...(open || unscheduled ? [] : [{ label: 'Data da inspeção', field: 'scheduled_at' }]),
-    ...(!open && assigned ? ['Ação'] : []),
+    ...(unscheduled ? [] : [{ label: 'Data da inspeção', field: 'scheduled_at' }]),
+    ...(assigned ? ['Ação'] : []),
   ];
 
   return (
@@ -79,44 +77,37 @@ export function RequestTable({
                 <RequestMarks request={r} />
               </td>
             )}
-            {!open && (
-              <>
-                {!unscheduled && (
-                  <td>
-                    {formatDate(r.scheduled)}
-                    {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
-                  </td>
+            {!unscheduled && (
+              <td>
+                {formatDate(r.scheduled)}
+                {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
+              </td>
+            )}
+            {assigned && (
+              <td>
+                {r.status === 'Por agendar' ? (
+                  <Button variant="primary" onClick={() => s.go('agendar', String(r.key ?? r.id))}>
+                    <Icon name="calendar" />
+                    Agendar
+                  </Button>
+                ) : r.status === 'Agendado' ? (
+                  // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
+                  <Button
+                    variant="primary"
+                    onClick={() => s.go('resultado', String(r.key ?? r.id))}
+                  >
+                    <Icon name="tick" />
+                    Submeter resultado
+                  </Button>
+                ) : (
+                  r.status === 'Concluído' && (
+                    <button className="text-button" onClick={() => download(r)}>
+                      <Icon name="download" />
+                      Descarregar relatório
+                    </button>
+                  )
                 )}
-                {assigned && (
-                  <td>
-                    {r.status === 'Por agendar' ? (
-                      <Button
-                        variant="primary"
-                        onClick={() => s.go('agendar', String(r.key ?? r.id))}
-                      >
-                        <Icon name="calendar" />
-                        Agendar
-                      </Button>
-                    ) : r.status === 'Agendado' ? (
-                      // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
-                      <Button
-                        variant="primary"
-                        onClick={() => s.go('resultado', String(r.key ?? r.id))}
-                      >
-                        <Icon name="tick" />
-                        Submeter resultado
-                      </Button>
-                    ) : (
-                      r.status === 'Concluído' && (
-                        <button className="text-button" onClick={() => download(r)}>
-                          <Icon name="download" />
-                          Descarregar relatório
-                        </button>
-                      )
-                    )}
-                  </td>
-                )}
-              </>
+              </td>
             )}
           </tr>
         );
