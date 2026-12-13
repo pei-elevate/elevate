@@ -23,21 +23,9 @@
   opacity: 0.6;
 }
 
+/* O tamanho e as cores são os de qualquer botão (.button); aqui só não encolhe. */
 .file-picker-button {
   flex-shrink: 0;
-  cursor: pointer;
-  border: 1px solid #bdcfd5;
-  border-radius: 6px;
-  padding: 10px 14px;
-  background: white;
-  color: var(--petrol);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.file-picker-button:hover {
-  border-color: var(--petrol);
-  background: #edf5f7;
 }
 
 .file-picker-button:disabled {

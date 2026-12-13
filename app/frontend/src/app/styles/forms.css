@@ -149,16 +149,9 @@
   gap: 12px;
 }
 
-/* Botões dentro de tabelas: mais baixos e sem quebrar o texto. */
-.button.small {
-  min-height: 32px;
-  padding: 6px 12px;
-  font-size: 13px;
+/* Botões dentro de tabelas: o mesmo tamanho dos outros, mas sem quebrar o texto. */
+td .button {
   white-space: nowrap;
-}
-
-.row-actions .button {
-  font-size: 14px;
 }
 
 .danger-text {

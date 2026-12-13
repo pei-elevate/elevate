@@ -92,7 +92,7 @@ export function RequestTable({
                   <td>
                     {r.status === 'Por agendar' ? (
                       <Button
-                        className="primary small"
+                        variant="primary"
                         onClick={() => s.go('agendar', String(r.key ?? r.id))}
                       >
                         Agendar
@@ -101,7 +101,7 @@ export function RequestTable({
                       // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
                       <div className="row-actions">
                         <Button
-                          className="primary small"
+                          variant="primary"
                           onClick={() => s.go('resultado', String(r.key ?? r.id))}
                         >
                           Submeter resultado

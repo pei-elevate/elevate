@@ -89,7 +89,7 @@ export function DashboardPage() {
           tone="warning"
           action={
             <Button
-              className="primary"
+              variant="primary"
               onClick={() => {
                 const notice = s.elevatorNotices.find((n) => n.id === 'AV-001');
                 const elevator = s.elevators.find((e) => e.id === notice?.elevator);

@@ -3,6 +3,7 @@ import type { FormEvent, ReactElement } from 'react';
 import type { Values } from '@/shared/forms/types';
 import { startsAsPdf } from '@/shared/forms/validation';
 import { formatDate, isISODate, maskDate, maskTime, parseDateInput } from '@/shared/lib/dates';
+import { Button } from '@/shared/ui/Button';
 
 type FieldOptions = {
   type?: string;
@@ -169,15 +170,14 @@ export function useSubmissionForm({
             if (chosen) void refuseIfNotPdf(chosen);
           }}
         />
-        <button
-          type="button"
+        <Button
           className="file-picker-button"
           aria-invalid={!!errors.document}
           aria-describedby={`${report ? 'document-label ' : ''}document-hint${errors.document ? ' document-error' : ''}`}
           onClick={() => fileInput.current?.click()}
         >
           {file || keptDocument ? 'Alterar ficheiro' : 'Escolher ficheiro'}
-        </button>
+        </Button>
         <span className="file-picker-name" title={file?.name || keptDocument} aria-live="polite">
           {file?.name || keptDocument || 'Nenhum ficheiro selecionado'}
         </span>
