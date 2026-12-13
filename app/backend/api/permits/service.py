@@ -69,18 +69,7 @@ def create_permit(db: Session, user: User, data: NewPermit) -> PermitOut:
     if repository.permit_number_exists(db, data.permit_number):
         raise PermitNumberTaken
 
-    owner = repository.get_owner_by_nif(db, data.owner_nif)
-    if owner is None:
-        owner = Owner(
-            type=None,
-            name=data.owner_name,
-            nif=data.owner_nif,
-            email=data.owner_email,
-            phone=data.owner_phone,
-        )
-        db.add(owner)
-        db.flush()
-
+    owner = _owner(db, data)
     permit = Permit(
         created_by=user.id,
         owner_id=owner.id,
@@ -100,6 +89,31 @@ def create_permit(db: Session, user: User, data: NewPermit) -> PermitOut:
         db.rollback()
         raise PermitNumberTaken from None
     return _to_out(permit, owner.name, registered=0, pending=0, last_alert_at=None)
+
+
+def _owner(db: Session, data: NewPermit) -> Owner:
+    """The owner with the NIF, left unchanged, or a new one."""
+    owner = repository.get_owner_by_nif(db, data.owner_nif)
+    if owner is not None:
+        return owner
+
+    owner = Owner(
+        type=None,
+        name=data.owner_name,
+        nif=data.owner_nif,
+        email=data.owner_email,
+        phone=data.owner_phone,
+    )
+    try:
+        with db.begin_nested():
+            db.add(owner)
+    except IntegrityError:
+        # Another request created the same owner in the meantime.
+        existing = repository.get_owner_by_nif(db, data.owner_nif)
+        if existing is None:
+            raise
+        return existing
+    return owner
 
 
 def alert_owner(db: Session, user: User, permit_id: int, now: datetime) -> PermitOut:
