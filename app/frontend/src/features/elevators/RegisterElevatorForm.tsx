@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import {
   correctRegistration,
   registrationError,
@@ -100,15 +100,19 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
 
       return;
     }
-    show({
-      kind: 'result',
-      title: registration ? 'Registo corrigido' : 'Registo submetido',
-      body: registration
-        ? 'Registo corrigido e novamente submetido para validação.'
-        : 'Registo submetido. Aguarda validação municipal.',
-      tone: 'success',
-      onClose: back,
-    });
+    show(
+      registration
+        ? successResult(
+            'Registo corrigido',
+            'Registo corrigido e novamente submetido para validação.',
+            back,
+          )
+        : successResult(
+            'Registo submetido',
+            'Registo submetido. Aguarda validação municipal.',
+            back,
+          ),
+    );
   }
 
   return (

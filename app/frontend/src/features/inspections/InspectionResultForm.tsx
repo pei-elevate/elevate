@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { resultError, submitResult } from '@/features/inspections/api';
 import { CorrectionDeadline } from '@/features/inspections/CorrectionDeadline';
 import {
-  RequestBreadcrumb,
+  RequestFormHeader,
+  RequestLoading,
   RequestSummary,
   requestUnavailable,
   useAssignedRequest,
@@ -13,11 +14,11 @@ import { validateResult } from '@/features/inspections/validation';
 import { FormShell } from '@/shared/forms/FormShell';
 import { useSubmissionForm } from '@/shared/forms/useSubmissionForm';
 import { formatDate, isISODate, localToday } from '@/shared/lib/dates';
-import { Banner } from '@/shared/ui/Banner';
-import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
 
 const title = 'Submeter resultado da inspeção';
+const submitted =
+  'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.';
 
 // Resultado e relatório de um pedido agendado (ELEV-56). Corrigir um resultado já submetido
 // fica para mais tarde: um pedido concluído não abre aqui.
@@ -61,22 +62,10 @@ export function InspectionResultForm() {
       setSaveError(resultError(error));
       return;
     }
-    show({
-      kind: 'result',
-      title: 'Resultado submetido',
-      body: 'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.',
-      tone: 'success',
-      onClose: back,
-    });
+    show(successResult('Resultado submetido', submitted, back));
   }
 
-  if (s.route.role === 'inspecao' && loading)
-    return (
-      <>
-        <Heading title={title} />
-        <p role="status">A carregar pedido…</p>
-      </>
-    );
+  if (s.route.role === 'inspecao' && loading) return <RequestLoading title={title} />;
 
   const unavailable = requestUnavailable(
     s.route.role,
@@ -89,18 +78,13 @@ export function InspectionResultForm() {
 
   return (
     <>
-      <RequestBreadcrumb label="Inspeções atribuídas" onBack={back} elevatorId={request.elevator} />
-      <Heading
+      <RequestFormHeader
         title={title}
-        description={`Processo n.º ${request.id}`}
-        status={request.status}
-        onBack={s.route.id ? () => s.back(parent) : undefined}
+        label="Inspeções atribuídas"
+        parent={parent}
+        request={request}
+        saveError={saveError}
       />
-      {saveError && (
-        <div role="alert">
-          <Banner tone="warning">{saveError}</Banner>
-        </div>
-      )}
       <FormShell
         form={form}
         title={title}

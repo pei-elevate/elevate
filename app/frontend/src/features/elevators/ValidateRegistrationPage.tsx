@@ -12,7 +12,7 @@ import { Icon } from '@/shared/ui/Icon';
 import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
-import { usePrototype } from '@/app/state';
+import { errorResult, successResult, usePrototype } from '@/app/state';
 
 export function ValidateRegistrationPage() {
   const s = usePrototype();
@@ -94,37 +94,24 @@ export function ValidateRegistrationPage() {
           reset();
           show(
             approve
-              ? {
-                  kind: 'result',
-                  title: 'Registo aprovado',
-                  body: (
+              ? successResult(
+                  'Registo aprovado',
+                  <p>
+                    <strong>Referência interna atribuída:</strong> {result.internal_reference}
+                  </p>,
+                )
+              : successResult(
+                  'Rejeição registada',
+                  <>
+                    <p>{summary}, foi rejeitado.</p>
                     <p>
-                      <strong>Referência interna atribuída:</strong> {result.internal_reference}
+                      <strong>Motivo:</strong> {result.rejected_reason}
                     </p>
-                  ),
-                  tone: 'success',
-                }
-              : {
-                  kind: 'result',
-                  title: 'Rejeição registada',
-                  body: (
-                    <>
-                      <p>{summary}, foi rejeitado.</p>
-                      <p>
-                        <strong>Motivo:</strong> {result.rejected_reason}
-                      </p>
-                    </>
-                  ),
-                  tone: 'success',
-                },
+                  </>,
+                ),
           );
         } catch (e) {
-          show({
-            kind: 'result',
-            title: 'Decisão não guardada',
-            body: decisionError(e),
-            tone: 'danger',
-          });
+          show(errorResult('Decisão não guardada', decisionError(e)));
           retry();
         }
       },

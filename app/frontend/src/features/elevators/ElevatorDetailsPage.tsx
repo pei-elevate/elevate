@@ -24,7 +24,7 @@ import { Paged } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
 import { Tabs } from '@/shared/ui/Tabs';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
 import { elevatorKey, useElevatorResource } from '@/features/elevators/useElevatorResource';
 import type { LoadError } from '@/features/elevators/useElevatorResource';
@@ -99,12 +99,7 @@ export function ElevatorDetailsPage() {
       () => {
         s.setSimulatedNotices((items) => sendManualNotice(items, elevator));
         setTab('Avisos');
-        s.setModal({
-          kind: 'result',
-          title: 'Aviso enviado',
-          body: 'Aviso de necessidade de inspeção enviado.',
-          tone: 'success',
-        });
+        s.setModal(successResult('Aviso enviado', 'Aviso de necessidade de inspeção enviado.'));
       },
       'Enviar aviso',
     );

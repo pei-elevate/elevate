@@ -392,12 +392,7 @@ function useModel(initialRole: Role) {
       'Confirma que o problema foi resolvido?',
       () => {
         setComplaints((items) => resolveComplaintRule(items, elevators, id, route.role));
-        setModal({
-          kind: 'result',
-          title: 'Reclamação resolvida',
-          body: 'Reclamação assinalada como resolvida.',
-          tone: 'success',
-        });
+        setModal(successResult('Reclamação resolvida', 'Reclamação assinalada como resolvida.'));
       },
       'Resolver',
     );
@@ -515,6 +510,16 @@ export type Modal =
       tone: 'success' | 'danger';
       onClose?: () => void;
     };
+
+/** Resultado de uma ação que correu bem; `onClose` corre quando o utilizador o fecha. */
+export function successResult(title: string, body: ReactNode, onClose?: () => void): Modal {
+  return { kind: 'result', title, body, tone: 'success', onClose };
+}
+
+/** Resultado de uma ação que falhou. */
+export function errorResult(title: string, body: ReactNode): Modal {
+  return { kind: 'result', title, body, tone: 'danger' };
+}
 
 const Context = createContext<ReturnType<typeof useModel> | null>(null);
 

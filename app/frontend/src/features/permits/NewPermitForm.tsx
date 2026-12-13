@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { createPermit, permitError } from '@/features/permits/api';
 import type { NewPermitBody } from '@/features/permits/api';
 import { validatePermit } from '@/features/permits/validation';
@@ -78,13 +78,13 @@ export function NewPermitForm() {
 
       return;
     }
-    show({
-      kind: 'result',
-      title: 'Alvará registado',
-      body: 'Alvará registado. Disponível para acompanhamento pelo gestor municipal.',
-      tone: 'success',
-      onClose: back,
-    });
+    show(
+      successResult(
+        'Alvará registado',
+        'Alvará registado. Disponível para acompanhamento pelo gestor municipal.',
+        back,
+      ),
+    );
   }
 
   return (

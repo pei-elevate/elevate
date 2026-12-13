@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { validateComplaint } from '@/features/complaints/validation';
 import { FormShell } from '@/shared/forms/FormShell';
 import { useSubmissionForm } from '@/shared/forms/useSubmissionForm';
@@ -51,13 +51,7 @@ export function ComplaintForm() {
     });
     form.setValues((v) => ({ ...v, description: '', status: 'Aberta', received: localToday() }));
     form.setErrors({});
-    show({
-      kind: 'result',
-      title: 'Reclamação registada',
-      body: 'Reclamação registada.',
-      tone: 'success',
-      onClose: back,
-    });
+    show(successResult('Reclamação registada', 'Reclamação registada.', back));
   }
 
   return (

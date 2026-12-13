@@ -13,7 +13,7 @@ import { Heading } from '@/shared/ui/Heading';
 import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Tabs } from '@/shared/ui/Tabs';
-import { usePrototype } from '@/app/state';
+import { errorResult, successResult, usePrototype } from '@/app/state';
 
 const tabStatus: Record<string, PermitStatus> = {
   'Por registar': 'missing',
@@ -63,19 +63,14 @@ export function PermitsPage() {
     const show = s.modalHere();
     try {
       await alertPermitOwner(s.route.role, id);
-      show({
-        kind: 'result',
-        title: 'Alerta emitido',
-        body: 'Alerta emitido. O proprietário recebe o email dentro de uma hora.',
-        tone: 'success',
-      });
+      show(
+        successResult(
+          'Alerta emitido',
+          'Alerta emitido. O proprietário recebe o email dentro de uma hora.',
+        ),
+      );
     } catch (error) {
-      show({
-        kind: 'result',
-        title: 'Alerta não emitido',
-        body: alertError(error),
-        tone: 'danger',
-      });
+      show(errorResult('Alerta não emitido', alertError(error)));
     }
     s.reloadPermits();
   }
