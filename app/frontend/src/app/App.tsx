@@ -123,7 +123,7 @@ function Interface() {
           {navigation[role].map(([slug, label, icon]) => {
             const active =
               page === slug ||
-              ((page === 'detalhes' || page === 'historico') &&
+              ((page === 'detalhes' || page === 'historico' || page === 'dados') &&
                 (slug === 'elevadores' || slug === 'cadastro')) ||
               // Submeter resultado parte das inspeções atribuídas.
               (page === 'resultado' && slug === 'atribuidas') ||

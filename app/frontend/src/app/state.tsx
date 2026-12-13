@@ -39,6 +39,11 @@ export type DashboardView = { view: string; month: string };
 
 const unsaved = 'Existem alterações por guardar. Pretende sair e descartá-las?';
 
+/** Se a entrada do histórico com este estado tem antes dela uma página da app (ver `go`). */
+function hasPrevious(state: unknown) {
+  return (state as { back?: boolean } | null)?.back === true;
+}
+
 /**
  * Página e identificador a partir do caminho (`/página/id`). O perfil não está no endereço:
  * viaja no estado de cada entrada do histórico, por isso voltar atrás e recarregar repõem o
@@ -180,7 +185,6 @@ function useModel(initialRole: Role) {
   const dirty = useRef(false);
   const previous = useRef(location.key);
   const previousPage = useRef(`${route.role}${location.pathname}`);
-  const from = useRef('');
   const main = useRef<HTMLElement>(null);
   // Voltar e avançar no browser com alterações por guardar pedem confirmação
   // (as navegações da própria app já perguntam em go()).
@@ -196,7 +200,6 @@ function useModel(initialRole: Role) {
     if (previous.current === location.key) return;
 
     dirty.current = false;
-    from.current = previous.current;
     previous.current = location.key;
     // Pesquisa, filtros e página mudam só o ?: continua-se na mesma página, com o foco onde está.
     const page = `${route.role}${location.pathname}`;
@@ -316,7 +319,13 @@ function useModel(initialRole: Role) {
     };
   }, [route.role, permitVisits, permitsReloads, focusReloads]);
 
-  function go(page: string, id = '', role = route.role, from: Origin | null = null) {
+  function go(
+    page: string,
+    id = '',
+    role = route.role,
+    from: Origin | null = null,
+    replace = false,
+  ) {
     if (dirty.current && !window.confirm(unsaved)) return;
 
     dirty.current = false;
@@ -325,12 +334,23 @@ function useModel(initialRole: Role) {
     // Mesma página e perfil: nada muda (como no protótipo com o hash).
     if (page === route.page && id === route.id && role === route.role) return;
 
-    navigate(`/${page}${id ? `/${encodeURIComponent(id)}` : ''}`, { state: { role } });
+    // `back`: esta entrada tem antes dela uma página da app. Fica no histórico, como o perfil,
+    // por isso vale para cada entrada e sobrevive a recarregar. Substituir mantém o da entrada.
+    const back = replace ? hasPrevious(state) : true;
+    navigate(`/${page}${id ? `/${encodeURIComponent(id)}` : ''}`, {
+      state: { role, back },
+      replace,
+    });
   }
 
-  function back(fallback: string) {
-    if (from.current) navigate(-1);
-    else go(fallback);
+  /**
+   * Volta à entrada anterior do histórico, se for uma página da app. Sem ela (endereço aberto à
+   * mão ou recarregado na primeira página), vai para `fallback` no lugar da entrada atual:
+   * acrescentá-la deixaria o «Voltar» seguinte voltar aqui, num ciclo.
+   */
+  function back(fallback: string, id = '') {
+    if (hasPrevious(state)) navigate(-1);
+    else go(fallback, id, route.role, null, true);
   }
 
   function notify(text: string) {

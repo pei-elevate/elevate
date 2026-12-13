@@ -1,6 +1,7 @@
 import { ComplaintForm } from '@/features/complaints/ComplaintForm';
 import { ComplaintsPage } from '@/features/complaints/ComplaintsPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { ElevatorDataPage } from '@/features/elevators/ElevatorDataPage';
 import { ElevatorDetailsPage } from '@/features/elevators/ElevatorDetailsPage';
 import { ElevatorsPage } from '@/features/elevators/ElevatorsPage';
 import { RegisterElevatorForm } from '@/features/elevators/RegisterElevatorForm';
@@ -25,6 +26,8 @@ export function Page() {
   if (p === 'elevadores' || p === 'cadastro') return <ElevatorsPage />;
 
   if (p === 'detalhes' || p === 'historico') return <ElevatorDetailsPage />;
+
+  if (p === 'dados') return <ElevatorDataPage />;
 
   if (p === 'avisos' && s.route.role === 'urbanismo') return <PermitsPage />;
 
