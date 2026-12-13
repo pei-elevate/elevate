@@ -4,16 +4,25 @@ Kept apart from service.py, which handles the review of registrations.
 """
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import ColumnElement, Integer, SQLColumnExpression, and_, func, literal, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    Select,
+    SQLColumnExpression,
+    and_,
+    func,
+    literal,
+    select,
+)
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner, User, UserRole
 from api.elevators import repository
 from api.elevators.certificate import URGENT_DAYS, certificate_status
 from api.elevators.models import CertificateStatus, Elevator, RegistrationStatus
-from api.inspections.models import Inspection, InspectionRequest
+from api.inspections.models import Inspection, InspectionRequest, RequestStatus
 from api.notices.models import Notice
 from api.pagination import PageParams, SortParams
 from api.text import escape_like
@@ -217,6 +226,99 @@ def indicators(db: Session, today: date) -> Indicators:
         urgent_notices=urgent_notices,
         overdue_inspections=overdue_inspections,
     )
+
+
+@dataclass(frozen=True)
+class CertificateEnd:
+    elevator: Elevator
+    valid_until: date
+    certificate_status: CertificateStatus
+
+
+@dataclass(frozen=True)
+class CalendarMonth:
+    """What the manager's calendar shows in a month, for the whole municipality (ELEV-85)."""
+
+    inspections: list[InspectionRequest]  # Scheduled and not completed yet.
+    certificates: list[CertificateEnd]  # Only the certificate in force: the last inspection's.
+
+
+@dataclass(frozen=True)
+class CalendarMonthCounts:
+    month: int
+    scheduled: int
+    certificates: dict[CertificateStatus, int]  # Only the statuses with certificates.
+
+
+def calendar_month(db: Session, month: date, today: date) -> CalendarMonth:
+    """The events of the month that starts on the given day."""
+    end = (month + timedelta(days=31)).replace(day=1)
+    listing = repository.elevator_listing(today)
+    certificates = listing.select(
+        Elevator,
+        listing.valid_until,
+        listing.status,
+        where=[listing.valid_until >= month, listing.valid_until < end],
+        order_by=[
+            listing.valid_until.asc(),
+            _by_bytes(func.coalesce(Elevator.internal_reference, "")).asc(),
+            Elevator.id.asc(),
+        ],
+    )
+    return CalendarMonth(
+        inspections=list(
+            db.scalars(
+                select(InspectionRequest)
+                .join(InspectionRequest.elevator)
+                .options(contains_eager(InspectionRequest.elevator))
+                .where(*_scheduled_between(month, end))
+                .order_by(InspectionRequest.scheduled_at, InspectionRequest.id)
+            )
+        ),
+        certificates=[
+            CertificateEnd(elevator, valid_until, CertificateStatus(status))
+            for elevator, valid_until, status in db.execute(certificates)
+        ],
+    )
+
+
+def calendar_year(db: Session, year: int, today: date) -> list[CalendarMonthCounts]:
+    """How many events each month of the year has, January first."""
+    start, end = date(year, 1, 1), date(year + 1, 1, 1)
+    scheduled_month = func.extract("month", InspectionRequest.scheduled_at).cast(Integer)
+    scheduled = dict.fromkeys(range(1, 13), 0)
+    by_month: Select = (
+        select(scheduled_month, func.count())
+        .join(InspectionRequest.elevator)
+        .where(*_scheduled_between(start, end))
+        .group_by(scheduled_month)
+    )
+    for month, count in db.execute(by_month):
+        scheduled[month] = count
+    listing = repository.elevator_listing(today)
+    end_month = func.extract("month", listing.valid_until).cast(Integer)
+    certificates: dict[int, dict[CertificateStatus, int]] = {m: {} for m in range(1, 13)}
+    for month, status, count in db.execute(
+        listing.select(
+            end_month,
+            listing.status,
+            func.count(),
+            where=[listing.valid_until >= start, listing.valid_until < end],
+        ).group_by(end_month, listing.status)
+    ):
+        certificates[month][CertificateStatus(status)] = count
+    return [CalendarMonthCounts(m, scheduled[m], certificates[m]) for m in range(1, 13)]
+
+
+def _scheduled_between(start: date, end: date) -> list[ColumnElement[bool]]:
+    """The conditions for the inspections of approved elevators scheduled from start up to,
+    and not including, end."""
+    return [
+        Elevator.registration_status == RegistrationStatus.APPROVED,
+        InspectionRequest.status == RequestStatus.SCHEDULED,
+        InspectionRequest.scheduled_at >= datetime.combine(start, time.min),
+        InspectionRequest.scheduled_at < datetime.combine(end, time.min),
+    ]
 
 
 def _views(db: Session, elevators: list[Elevator], today: date) -> list[ElevatorView]:

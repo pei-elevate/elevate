@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from api.accounts.models import OwnerType
 from api.elevators.models import CertificateStatus, EquipmentType, RegistrationStatus
@@ -192,6 +192,43 @@ class IndicatorsOut(BaseModel):
     pending_validations: int
     urgent_notices: int
     overdue_inspections: int
+
+
+class CalendarElevatorOut(OrmSchema):
+    id: int
+    internal_reference: str
+    address: str
+
+
+class CalendarInspectionOut(OrmSchema):
+    """A scheduled inspection, on the day and time it was scheduled for."""
+
+    # InspectionRequest.id, and not the elevator's.
+    request_id: int = Field(validation_alias="id")
+    type: RequestType
+    scheduled_at: datetime
+    elevator: CalendarElevatorOut
+
+
+class CertificateEndOut(OrmSchema):
+    valid_until: date
+    certificate_status: CertificateStatus
+    elevator: CalendarElevatorOut
+
+
+class CalendarMonthOut(OrmSchema):
+    """The events of a month on the manager's calendar (ELEV-85)."""
+
+    inspections: list[CalendarInspectionOut]
+    certificates: list[CertificateEndOut]
+
+
+class CalendarMonthCountsOut(OrmSchema):
+    """How many events a month has, for the calendar's view of the year."""
+
+    month: int
+    scheduled: int
+    certificates: dict[CertificateStatus, int]
 
 
 class ContactOut(OrmSchema):

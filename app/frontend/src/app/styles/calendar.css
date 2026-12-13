@@ -81,6 +81,16 @@
   border-top: 1px solid var(--line);
 }
 
+.calendar-state {
+  margin-top: 16px;
+}
+
+/* A lista já tem a linha do último evento e a margem do calendário. */
+.calendar .pagination-footer {
+  border-top: 0;
+  padding: 16px 0 0;
+}
+
 .calendar-events li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

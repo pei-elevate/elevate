@@ -11,11 +11,14 @@ import { RequestMarks } from '@/features/inspections/RequestMarks';
 
 /**
  * Pedidos de inspeção mais recentes no painel da empresa de manutenção e do gestor (ELEV-55):
- * o estado, a data marcada e o resultado quando existe. `page` é a lista completa.
+ * o estado, a data marcada e o resultado quando existe. O gestor só recebe os pedidos por
+ * concluir, por isso não vê o resultado (ELEV-85). `page` é a lista completa.
  */
 export function RecentRequests({ page }: { page: string }) {
   const s = usePrototype();
   const items = s.recentRequests ?? [];
+  const onlyOpen = s.route.role === 'gestor';
+  const columns = onlyOpen ? 5 : 6;
 
   return (
     <Panel
@@ -33,7 +36,7 @@ export function RecentRequests({ page }: { page: string }) {
           'Âmbito',
           'Estado',
           'Data da inspeção',
-          'Resultado',
+          ...(onlyOpen ? [] : ['Resultado']),
         ]}
       >
         {items.map((r) => (
@@ -55,20 +58,24 @@ export function RecentRequests({ page }: { page: string }) {
               {formatDate(r.scheduled)}
               {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
             </td>
-            <td>{r.result ? <Badge>{r.result}</Badge> : '—'}</td>
+            {!onlyOpen && <td>{r.result ? <Badge>{r.result}</Badge> : '—'}</td>}
           </tr>
         ))}
         {!s.recentRequests || s.recentError ? (
           <tr>
-            <td colSpan={6}>
+            <td colSpan={columns}>
               <RecentRequestsState />
             </td>
           </tr>
         ) : (
           !items.length && (
             <tr>
-              <td colSpan={6}>
-                <Empty>Ainda não há pedidos de inspeção.</Empty>
+              <td colSpan={columns}>
+                <Empty>
+                  {onlyOpen
+                    ? 'Não há pedidos de inspeção por concluir.'
+                    : 'Ainda não há pedidos de inspeção.'}
+                </Empty>
               </td>
             </tr>
           )

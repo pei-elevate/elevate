@@ -18,12 +18,10 @@ function dashboardOrigin(role: string, page: string) {
 export function ElevatorTable({
   items,
   registry = false,
-  compact = false,
   sort,
 }: {
   items: Elevator[];
   registry?: boolean;
-  compact?: boolean;
   /** Ordenação no servidor: por referência e por validade (o estado, no cadastro). */
   sort?: SortState;
 }) {
@@ -49,7 +47,7 @@ export function ElevatorTable({
               { label: 'Ref. interna', field: 'reference' },
               'N.º DGE',
               'Entidade / morada',
-              ...(compact ? ['EMA'] : ['Empresa de inspeção']),
+              'Empresa de inspeção',
               { label: 'Válido até', field: 'valid_until' },
               'Estado',
               '',
@@ -78,7 +76,7 @@ export function ElevatorTable({
               </>
             )}
           </td>
-          <td>{compact || registry ? e.company : e.inspector}</td>
+          <td>{registry ? e.company : e.inspector}</td>
           {registry ? <td>{e.scope}</td> : <td>{formatDate(e.validUntil)}</td>}
           <td>
             <Badge>{e.status}</Badge>

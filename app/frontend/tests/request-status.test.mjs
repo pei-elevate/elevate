@@ -91,7 +91,9 @@ function filtered(items, query, field = 'status') {
   );
 }
 
-const isRecent = (query) => query.get('sort') === 'submitted_at' && query.get('size') === '6';
+// O gestor pede cinco; os outros perfis, seis.
+const isRecent = (query) =>
+  query.get('sort') === 'submitted_at' && ['5', '6'].includes(query.get('size'));
 
 /**
  * Responde aos pedidos de inspeção com `answer` (lista ou código de erro), aos elevadores com
@@ -109,6 +111,7 @@ function stubApi(answer, elevators = () => [], recent = () => []) {
         const value = answer();
         return Array.isArray(value) ? countsOf(filtered(value, query)) : value;
       },
+      '/api/elevators/calendar': () => ({ inspections: [], certificates: [] }),
       '/api/elevators': () => {
         const value = elevators();
         return Array.isArray(value) ? pageOf(filtered(value, query, 'certificate_status')) : value;
@@ -389,18 +392,18 @@ test('o proprietário sem pedidos vê a indicação no painel', async () => {
   assert.match(main(), /Ainda não há pedidos de inspeção\./);
 });
 
-test('o gestor vê no painel os pedidos recentes e pode abrir a lista', async () => {
+test('o gestor vê no painel os pedidos recentes por concluir e pode abrir a lista', async () => {
   stubApi(
     () => [],
     () => [],
-    () => recent,
+    () => requests,
   );
   const router = await mount('gestor', '/painel');
 
   assert.match(main(), /2026\/0388/);
   assert.match(main(), /Agendado/);
   assert.match(main(), /10:00/);
-  assert.match(main(), /Reprovada/);
+  assert.doesNotMatch(main(), /Concluído/);
 
   const link = [...document.querySelectorAll('button')].find(
     (b) => b.textContent.trim() === 'Ver todos os pedidos',

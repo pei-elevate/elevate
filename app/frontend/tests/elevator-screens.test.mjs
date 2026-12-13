@@ -183,6 +183,7 @@ const api = {
   '/elevators': list,
   '/elevators/counts': countsOf(list),
   '/elevators/filters': filterOptions,
+  '/elevators/calendar': { inspections: [], certificates: [] },
   '/elevators/indicators': { pending_validations: 0, urgent_notices: 0, overdue_inspections: 0 },
   '/elevators/1': detail,
   '/elevators/1/inspections': inspections,
@@ -253,9 +254,9 @@ test('o painel do proprietário conta os elevadores da API', async () => {
   assert.match(main(), /01\.05\.0231/);
 });
 
-test('o painel do gestor mostra o erro da lista', async () => {
+test('o painel do proprietário mostra o erro da lista', async () => {
   stubApi({ ...api, '/elevators': 500 });
-  await mount('gestor', '/painel');
+  await mount('proprietario', '/painel');
 
   assert.match(main(), /Não foi possível carregar os elevadores\./);
 });
@@ -780,13 +781,11 @@ test('a referência num pedido abre a ficha pelo id da API', async () => {
   assert.equal(router.state.location.pathname, '/historico/5');
 });
 
-test('o painel do gestor pede só cinco elevadores e as contagens', async () => {
+test('o painel do gestor pede as contagens, sem a lista dos elevadores', async () => {
   const fetch = stubApi(api);
   await mount('gestor', '/painel');
 
-  const lists = listCalls(fetch);
-  assert.equal(lists.length, 1);
-  assert.equal(lists[0].get('size'), '5');
+  assert.equal(listCalls(fetch).length, 0);
   assert.ok(fetch.mock.calls.some(([url]) => url === '/api/elevators/counts'));
   assert.match(main(), /Inspeções reprovadas1/);
 });

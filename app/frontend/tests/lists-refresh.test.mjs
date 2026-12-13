@@ -121,6 +121,8 @@ function stubApi({
     if (url === '/api/elevators/counts') return json({ total: 0, by_status: {} });
     if (url === '/api/elevators/indicators')
       return json({ pending_validations: 0, urgent_notices: 0, overdue_inspections: 0 });
+    if (url.startsWith('/api/elevators/calendar'))
+      return json({ inspections: [], certificates: [] });
     if (url === '/api/inspections/requests/counts') return json({ total: 0, by_status: {} });
     if (url === '/api/inspections/assigned/counts') return json({ total: 0, by_status: {} });
 
