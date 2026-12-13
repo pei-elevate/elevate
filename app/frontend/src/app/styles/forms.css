@@ -142,17 +142,6 @@
   font-size: 14px;
 }
 
-.row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Botões dentro de tabelas: o mesmo tamanho dos outros, mas sem quebrar o texto. */
-td .button {
-  white-space: nowrap;
-}
 
 .danger-text {
   color: #9b2c1f !important;

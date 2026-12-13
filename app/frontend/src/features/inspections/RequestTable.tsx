@@ -99,14 +99,12 @@ export function RequestTable({
                       </Button>
                     ) : r.status === 'Agendado' ? (
                       // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
-                      <div className="row-actions">
-                        <Button
-                          variant="primary"
-                          onClick={() => s.go('resultado', String(r.key ?? r.id))}
-                        >
-                          Submeter resultado
-                        </Button>
-                      </div>
+                      <Button
+                        variant="primary"
+                        onClick={() => s.go('resultado', String(r.key ?? r.id))}
+                      >
+                        Submeter resultado
+                      </Button>
                     ) : (
                       r.status === 'Concluído' && (
                         <button className="text-button" onClick={() => download(r)}>

@@ -144,7 +144,7 @@ export function PermitsPage() {
                     </td>
                   )}
                   {!urban && (
-                    <td className="action-cell">
+                    <td>
                       {p.status === 'pending' ? (
                         <Button
                           onClick={() =>
