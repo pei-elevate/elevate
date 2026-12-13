@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import MaintenanceCompany, Owner, OwnerType, User, UserRole
+from api.elevators import repository
 from api.elevators.models import Elevator, RegistrationStatus
 from api.permits.models import Permit
 
@@ -73,6 +74,7 @@ def test_submits_a_registration_for_review(client: TestClient, db: Session, comp
     response = submit(client)
 
     assert response.status_code == 201
+    db.rollback()  # only what the endpoint committed is left
     body = response.json()
     assert body["registration_status"] == "pending_approval"
     assert body["internal_reference"] is None
@@ -89,6 +91,13 @@ def test_submits_a_registration_for_review(client: TestClient, db: Session, comp
         "Bloco A",
         "DGE-20001",
         "contrato-manutencao.pdf",
+    )
+    elevator = db.get_one(Elevator, body["id"])
+    assert (elevator.address, elevator.postal_code, elevator.parish, elevator.service_date) == (
+        "Rua do Gravito 18",
+        "3810-000",
+        "Glória e Vera Cruz",
+        date(2026, 10, 1),
     )
     # The manager sees it waiting for review.
     pending = client.get("/api/registrations", headers=MANAGER).json()
@@ -108,13 +117,15 @@ def test_only_maintenance_companies_submit(client: TestClient, db: Session, comp
     assert client.post("/api/registrations", json=BODY).status_code == 401
 
 
-def test_an_account_without_a_company_cannot_submit(client: TestClient, db: Session):
+def test_an_account_without_a_company_has_no_access(client: TestClient, db: Session):
     db.add(
         User(external_id="lonely", name="Sem empresa", email="s@ex.pt", role=UserRole.MAINTENANCE)
     )
     db.flush()
 
-    assert submit(client, headers={"X-User-Id": "lonely"}).status_code == 403
+    lonely = {"X-User-Id": "lonely"}
+    assert submit(client, headers=lonely).status_code == 403
+    assert client.get("/api/registrations", headers=lonely).status_code == 403
 
 
 def test_an_existing_owner_keeps_its_name_and_email(client: TestClient, db: Session, companies):
@@ -127,6 +138,28 @@ def test_an_existing_owner_keeps_its_name_and_email(client: TestClient, db: Sess
     assert (owner["name"], owner["email"]) == ("Condomínio do Gravito", "admin@gravito.pt")
     assert (owner["type"], owner["phone"]) == ("condominium", "234000000")
     assert db.scalar(select(func.count()).select_from(Owner)) == 1
+
+
+def test_reuses_an_owner_created_by_another_request_meanwhile(
+    client: TestClient, db: Session, companies, monkeypatch: pytest.MonkeyPatch
+):
+    existing = Owner(name="Condomínio do Gravito", nif="900000001", email="admin@gravito.pt")
+    db.add(existing)
+    db.flush()
+    # The first search runs before the other request commits, so it finds nothing.
+    search = repository.get_owner_by_nif
+    results = iter([None])
+    monkeypatch.setattr(
+        repository, "get_owner_by_nif", lambda db, nif: next(results, search(db, nif))
+    )
+
+    response = submit(client)
+
+    assert response.status_code == 201
+    owner = response.json()["owner"]
+    assert (owner["id"], owner["name"]) == (existing.id, "Condomínio do Gravito")
+    # What the other request left empty is still filled in.
+    assert (owner["type"], owner["phone"]) == ("condominium", "234000000")
 
 
 def test_suggests_the_permit_with_the_same_address(client: TestClient, db: Session, companies):
@@ -212,7 +245,9 @@ def test_a_company_sees_only_its_registrations(client: TestClient, companies):
 # Correction after a rejection
 
 
-def test_a_rejected_registration_is_corrected_and_submitted_again(client: TestClient, companies):
+def test_a_rejected_registration_is_corrected_and_submitted_again(
+    client: TestClient, db: Session, companies
+):
     registration = submit(client).json()
     reject(client, registration["id"])
 
@@ -223,6 +258,10 @@ def test_a_rejected_registration_is_corrected_and_submitted_again(client: TestCl
     )
 
     assert response.status_code == 200
+    db.rollback()  # only what the endpoint committed is left
+    elevator = db.get_one(Elevator, registration["id"])
+    assert elevator.address == "Rua do Gravito 18A"
+    assert elevator.registration_status == RegistrationStatus.PENDING_APPROVAL
     body = response.json()
     assert body["id"] == registration["id"]
     assert body["address"] == "Rua do Gravito 18A"
@@ -231,8 +270,15 @@ def test_a_rejected_registration_is_corrected_and_submitted_again(client: TestCl
     assert body["rejected_reason"] == "O NIF não corresponde."
 
 
-def test_only_a_rejected_registration_can_be_corrected(client: TestClient, companies):
+@pytest.mark.parametrize(
+    "status", [RegistrationStatus.PENDING_APPROVAL, RegistrationStatus.APPROVED]
+)
+def test_only_a_rejected_registration_can_be_corrected(
+    client: TestClient, db: Session, companies, status
+):
     registration = submit(client).json()
+    db.get_one(Elevator, registration["id"]).registration_status = status
+    db.flush()
 
     response = client.put(f"/api/registrations/{registration['id']}", headers=ELEVAR, json=BODY)
 
