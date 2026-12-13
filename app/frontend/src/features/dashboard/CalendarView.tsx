@@ -31,7 +31,10 @@ export function CalendarView({
   events: CalendarEvent[];
   /** Quantos eventos tem um mês (AAAA-MM), para a vista do ano. */
   marksOf: (month: string) => CalendarMarks;
-  /** Muitos eventos: um ponto por estado em vez de um por evento, e a lista por páginas. */
+  /**
+   * Muitos eventos: um ponto por estado em vez de um por evento, e a lista, por páginas, só
+   * com os do dia escolhido.
+   */
   dense?: boolean;
   /** A carregar ou erro, em vez da lista de eventos. */
   state?: ReactNode;
@@ -46,7 +49,10 @@ export function CalendarView({
   const offset = (first.getDay() + 6) % 7;
   const label = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(first);
   const year = month.slice(0, 4);
-  const shown = day ? events.filter((e) => e.date === day) : events;
+  const ofDay = events.filter((e) => e.date === day);
+  const shown = day || dense ? ofDay : events;
+  // Sem dia escolhido mas com eventos no mês: falta escolher o dia, não é uma lista vazia.
+  const pickDay = !day && events.length > 0;
 
   const pages = usePagination(shown, {
     size: dense ? PAGE_SIZE : Math.max(1, shown.length),
@@ -54,15 +60,17 @@ export function CalendarView({
   });
 
   useEffect(() => {
-    // Um clique numa zona sem ação do cartão volta a mostrar o mês inteiro.
+    // Um clique numa zona sem ação do cartão deixa de ter um dia escolhido. Com muitos eventos,
+    // a lista não conta: um clique ao lado de um botão fá-la-ia desaparecer.
+    const active = `button, a, input, select, textarea, label${dense ? ', .calendar-events, .pagination-footer' : ''}`;
     const card = ref.current?.closest('.panel');
     if (!card) return;
     function reset(e: Event) {
-      if (!(e.target as Element).closest('button, a, input, select, textarea, label')) setDay('');
+      if (!(e.target as Element).closest(active)) setDay('');
     }
     card.addEventListener('click', reset);
     return () => card.removeEventListener('click', reset);
-  }, []);
+  }, [dense]);
 
   function move(step: number) {
     const d = new Date(first.getFullYear(), first.getMonth() + (months ? step * 12 : step), 1);
@@ -186,7 +194,13 @@ export function CalendarView({
               ))}
               {!shown.length && (
                 <li className="calendar-empty">
-                  <Empty>{day ? 'Sem eventos neste dia.' : 'Sem eventos neste mês.'}</Empty>
+                  {pickDay ? (
+                    <div className="empty">
+                      <p>Selecione um dia para ver os eventos.</p>
+                    </div>
+                  ) : (
+                    <Empty>{day ? 'Sem eventos neste dia.' : 'Sem eventos neste mês.'}</Empty>
+                  )}
                 </li>
               )}
             </ul>

@@ -138,18 +138,41 @@ test('o gestor vê o calendário sem separadores e não pede a lista de elevador
 test('o calendário mostra as inspeções agendadas e os fins de certificado da API', async () => {
   stubApi();
   await mount();
+  await click(labelled('15/12/2026, 2 eventos'));
 
   assert.deepEqual(
     events().map((e) => e.querySelector('strong').textContent),
-    [
-      '01.05.0003 · Fim do certificado',
-      '01.05.0001 · Inspeção agendada às 10:30',
-      '01.05.0002 · Fim do certificado',
-    ],
+    ['01.05.0001 · Inspeção agendada às 10:30', '01.05.0002 · Fim do certificado'],
   );
-  assert.match(events()[1].textContent, /Rua 1/);
-  assert.match(main(), /Em atraso/);
-  assert.ok(labelled('15/12/2026, 2 eventos'));
+  assert.match(events()[0].textContent, /Rua 1/);
+
+  await click(labelled('10/12/2026, 1 evento'));
+  assert.equal(events().length, 1);
+  assert.match(document.querySelector('.calendar-events').textContent, /01\.05\.0003.*Em atraso/);
+});
+
+test('sem um dia escolhido, o calendário pede para escolher um em vez de listar o mês', async () => {
+  stubApi();
+  await mount();
+  const hint = /Selecione um dia para ver os eventos\./;
+
+  assert.match(main(), hint);
+  // Há eventos: falta é escolher o dia.
+  assert.doesNotMatch(document.querySelector('.calendar').textContent, /Sem resultados/);
+  assert.equal(events().length, 0);
+
+  await click(labelled('15/12/2026, 2 eventos'));
+  assert.doesNotMatch(main(), hint);
+  assert.equal(events().length, 2);
+
+  // Um clique na lista, fora dos botões, não perde o dia escolhido.
+  await click(document.querySelector('.calendar-events .badge'));
+  assert.equal(events().length, 2);
+
+  // O mesmo dia outra vez deixa de estar escolhido.
+  await click(labelled('15/12/2026, 2 eventos'));
+  assert.match(main(), hint);
+  assert.equal(events().length, 0);
 });
 
 test('mudar de mês pede o mês novo e não mostra os eventos do anterior', async () => {
@@ -171,6 +194,7 @@ test('mudar de mês pede o mês novo e não mostra os eventos do anterior', asyn
   release();
   await settle();
   assert.doesNotMatch(main(), /A carregar calendário…/);
+  await click(labelled('04/01/2027, 1 evento'));
   assert.match(main(), /01\.05\.0009/);
 });
 
@@ -207,7 +231,7 @@ test('se o calendário falhar, avisa e deixa tentar de novo', async () => {
   fail = false;
   await click(buttons().find((b) => b.textContent.trim() === 'Tentar novamente'));
   assert.doesNotMatch(main(), /Não foi possível carregar o calendário\./);
-  assert.equal(events().length, 3);
+  assert.ok(labelled('15/12/2026, 2 eventos'));
 });
 
 test('um dia com muitos eventos tem um ponto por estado e a lista vai por páginas', async () => {
@@ -219,16 +243,17 @@ test('um dia com muitos eventos tem um ponto por estado e a lista vai por págin
 
   const day = labelled('20/12/2026, 23 eventos');
   assert.equal(day.querySelectorAll('.calendar-dots i').length, 2);
+  await click(day);
   assert.equal(events().length, 10);
   assert.match(main(), /1–10 de 23/);
 
   await click(labelled('Página 3'));
   assert.equal(events().length, 3);
 
-  // Outro dia volta à primeira página.
+  // Passar por outro dia volta à primeira página.
   await click(labelled('01/12/2026'));
   assert.match(main(), /Sem eventos neste dia\./);
-  await click(labelled('01/12/2026'));
+  await click(labelled('20/12/2026, 23 eventos'));
   assert.match(main(), /1–10 de 23/);
 });
 
