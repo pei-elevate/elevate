@@ -47,7 +47,6 @@ const elevator = {
 const filters = {
   parishes: ['Esgueira', 'Glória e Vera Cruz'],
   maintenance_companies: [{ id: 1, name: 'Elevar, Lda.' }],
-  years: [],
 };
 
 /** Simula a API; `elevators` devolve a lista, ou o estado do erro. */

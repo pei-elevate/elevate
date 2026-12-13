@@ -25,7 +25,7 @@ export function MaintenanceDashboard() {
         title="Painel geral"
         description="Elevadores abrangidos pelo seu contrato de manutenção."
       />
-      <section className="metrics">
+      <section className="metrics" aria-label="Indicadores">
         <Metric label="Elevadores" value={counts?.total ?? 0} description="Em manutenção" />
         {['A vencer', 'Em atraso', 'Reprovada'].map((st) => (
           <Metric

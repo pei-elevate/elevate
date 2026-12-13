@@ -705,13 +705,9 @@ def test_filter_by_certificate_status_repeatable(
     assert references(response) == ["01.05.0079", "01.05.0112"]
 
 
-def test_filter_by_parish_company_and_year(
-    client: TestClient, db: Session, world: World, in_force: InspectionCompany
-):
+def test_filter_by_parish_and_company(client: TestClient, db: Session, world: World):
     add_elevator(db, world, "02.01.0001", parish="Esgueira")
     add_elevator(db, world, "02.01.0002", parish="Esgueira")
-    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
-    make_request(db, world.elevators["01.05.0247"], "2026/1", in_force, datetime(2026, 3, 1))
 
     assert references(client.get(URL, params={"parish": "Esgueira"}, headers=MANAGER)) == [
         "02.01.0001",
@@ -721,7 +717,6 @@ def test_filter_by_parish_company_and_year(
     assert references(client.get(URL, params={"company": company}, headers=MANAGER)) == [
         "01.05.0247"
     ]
-    assert references(client.get(URL, params={"year": 2025}, headers=MANAGER)) == ["01.05.0079"]
 
 
 def test_sort_by_valid_until_desc_puts_uninspected_last(
@@ -804,23 +799,17 @@ def test_owner_only_sees_own_even_when_searching_other_reference(client: TestCli
 # Filter options and counts (ELEV-64)
 
 
-def test_filter_options_only_from_scope(
-    client: TestClient, db: Session, world: World, in_force: InspectionCompany
-):
+def test_filter_options_only_from_scope(client: TestClient, db: Session, world: World):
     add_elevator(db, world, "02.01.0001", parish="Esgueira")
     add_elevator(
         db, world, "02.01.0002", parish="Aradas", maintenance_company_id=world.maintenance_b.id
     )
-    make_request(db, world.elevators["01.05.0079"], "2025/1", in_force, datetime(2025, 3, 1))
-    make_request(db, world.elevators["01.05.0154"], "2026/1", in_force, datetime(2026, 3, 1))
-    make_request(db, world.elevators["01.05.0247"], "2024/1", in_force, datetime(2024, 3, 1))
 
     response = client.get(f"{URL}/filters", headers=MAINTENANCE_A)
     assert response.status_code == 200, response.text
     assert response.json() == {
         "parishes": ["Esgueira", "Glória e Vera Cruz"],
         "maintenance_companies": [{"id": world.maintenance_a.id, "name": "Elevar, Lda."}],
-        "years": [2026, 2025],
     }
 
     manager = client.get(f"{URL}/filters", headers=MANAGER).json()
@@ -829,7 +818,6 @@ def test_filter_options_only_from_scope(
         "Ascende, Lda.",
         "Elevar, Lda.",
     ]
-    assert manager["years"] == [2026, 2025, 2024]
 
 
 def test_counts_cover_every_status(
@@ -944,5 +932,4 @@ def test_owner_without_owner_record_sees_nothing(client: TestClient, db: Session
     assert client.get(f"{URL}/filters", headers=headers).json() == {
         "parishes": [],
         "maintenance_companies": [],
-        "years": [],
     }

@@ -58,10 +58,9 @@ def list_elevators(
     status: Annotated[list[CertificateStatus] | None, Query()] = None,
     parish: str | None = None,
     company: int | None = None,
-    year: int | None = None,
 ) -> Page[ElevatorSummaryOut]:
     """The elevators the user may see that match the search and filters, one page at a time."""
-    filters = views.ElevatorFilters(q, status or [], parish, company, year)
+    filters = views.ElevatorFilters(q, status or [], parish, company)
     items, total = views.page_of_elevators(db, user, filters, sorting, paging, date.today())
     return Page(
         items=[ElevatorSummaryOut.from_view(v) for v in items],

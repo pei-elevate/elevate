@@ -176,7 +176,6 @@ class ElevatorFilterOptionsOut(BaseModel):
 
     parishes: list[str]
     maintenance_companies: list[CompanyOptionOut]
-    years: list[int]
 
 
 class ElevatorCountsOut(BaseModel):

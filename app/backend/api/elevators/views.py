@@ -76,7 +76,6 @@ class ElevatorFilters:
     status: list[CertificateStatus] = field(default_factory=list)
     parish: str | None = None
     company: int | None = None  # Maintenance company id.
-    year: int | None = None  # Year the latest request was submitted.
 
 
 def filter_elevators(
@@ -90,8 +89,6 @@ def filter_elevators(
         conditions.append(Elevator.parish == f.parish)
     if f.company is not None:
         conditions.append(Elevator.maintenance_company_id == f.company)
-    if f.year is not None:
-        conditions.append(func.extract("year", listing.submitted_at) == f.year)
     if f.q and f.q.strip():
         pattern = func.concat("%", _unaccent_lower(literal(escape_like(f.q.strip()))), "%")
         conditions.append(_searchable(listing).like(pattern, escape="\\"))
@@ -185,19 +182,16 @@ def page_of_elevators(
 class FilterOptions:
     parishes: list[str]
     maintenance_companies: list[MaintenanceCompany]
-    years: list[int]
 
 
 def filter_options(db: Session, user: User, today: date) -> FilterOptions:
     """The values the filters can take among the elevators the user may see: parishes and
-    companies by name, and the years of the latest requests, most recent first."""
+    companies by name."""
     listing = visible_listing(user, today)
     if listing is None:
-        return FilterOptions([], [], [])
+        return FilterOptions([], [])
     parishes = listing.select(Elevator.parish).distinct().subquery()
     company_ids = listing.select(Elevator.maintenance_company_id).distinct()
-    year = func.extract("year", listing.submitted_at).cast(Integer)
-    years = listing.select(year, where=[listing.submitted_at.is_not(None)]).distinct().subquery()
     return FilterOptions(
         parishes=list(db.scalars(select(parishes.c.parish).order_by(_by_bytes(parishes.c.parish)))),
         maintenance_companies=list(
@@ -207,7 +201,6 @@ def filter_options(db: Session, user: User, today: date) -> FilterOptions:
                 .order_by(_by_bytes(MaintenanceCompany.name), MaintenanceCompany.id)
             )
         ),
-        years=list(db.scalars(select(years.c[0]).order_by(years.c[0].desc()))),
     )
 
 

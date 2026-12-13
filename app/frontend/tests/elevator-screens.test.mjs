@@ -176,7 +176,6 @@ const filterOptions = {
     { id: 2, name: 'Ascende, Lda.' },
     { id: 1, name: 'Elevar, Lda.' },
   ],
-  years: [2026, 2024],
 };
 
 const api = {
