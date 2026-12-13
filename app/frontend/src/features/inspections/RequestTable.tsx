@@ -19,27 +19,28 @@ export function RequestTable({
 }: {
   items: Request[];
   assigned?: boolean;
-  /** Só pedidos ainda sem data: a data da inspeção não ordena nada. */
+  /**
+   * Só pedidos por agendar (da empresa de inspeção): o estado e a data da inspeção seriam iguais
+   * em todas as linhas, por isso essas colunas saem. Estes pedidos não trazem avisos.
+   */
   unscheduled?: boolean;
   /** Ordenação no servidor: n.º de processo e data da inspeção. */
   sort?: SortState;
 }) {
   const s = usePrototype();
   const download = useReportDownload();
+  const headers = [
+    { label: 'Processo / data', field: 'process_number' },
+    'Ref. interna / DGE',
+    'Morada / EMA',
+    'Âmbito',
+    ...(unscheduled ? [] : ['Estado']),
+    ...(unscheduled ? [] : [{ label: 'Data da inspeção', field: 'scheduled_at' }]),
+    ...(assigned ? ['Ação'] : []),
+  ];
 
   return (
-    <DataTable
-      sort={sort}
-      headers={[
-        { label: 'Processo / data', field: 'process_number' },
-        'Ref. interna / DGE',
-        'Morada / EMA',
-        'Âmbito',
-        'Estado',
-        unscheduled ? 'Data da inspeção' : { label: 'Data da inspeção', field: 'scheduled_at' },
-        ...(assigned ? ['Ação'] : []),
-      ]}
-    >
+    <DataTable sort={sort} headers={headers}>
       {items.map((r) => {
         const e = s.elevators.find((e) => e.id === r.elevator);
 
@@ -70,33 +71,34 @@ export function RequestTable({
               <small>{r.company ?? e?.company}</small>
             </td>
             <td>{r.scope}</td>
-            <td>
-              <Badge>{r.status}</Badge>
-              <RequestMarks request={r} />
-            </td>
-            <td>
-              {formatDate(r.scheduled)}
-              {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
-            </td>
+            {!unscheduled && (
+              <td>
+                <Badge>{r.status}</Badge>
+                <RequestMarks request={r} />
+              </td>
+            )}
+            {!unscheduled && (
+              <td>
+                {formatDate(r.scheduled)}
+                {r.scheduled && <small>{r.scheduled.slice(11)}</small>}
+              </td>
+            )}
             {assigned && (
               <td>
                 {r.status === 'Por agendar' ? (
-                  <Button
-                    className="primary small"
-                    onClick={() => s.go('agendar', String(r.key ?? r.id))}
-                  >
+                  <Button variant="primary" onClick={() => s.go('agendar', String(r.key ?? r.id))}>
+                    <Icon name="calendar" />
                     Agendar
                   </Button>
                 ) : r.status === 'Agendado' ? (
                   // Reagendar fica para mais tarde: quem pede a nova data ainda está por decidir.
-                  <div className="row-actions">
-                    <Button
-                      className="primary small"
-                      onClick={() => s.go('resultado', String(r.key ?? r.id))}
-                    >
-                      Submeter resultado
-                    </Button>
-                  </div>
+                  <Button
+                    variant="primary"
+                    onClick={() => s.go('resultado', String(r.key ?? r.id))}
+                  >
+                    <Icon name="tick" />
+                    Submeter resultado
+                  </Button>
                 ) : (
                   r.status === 'Concluído' && (
                     <button className="text-button" onClick={() => download(r)}>
@@ -112,7 +114,7 @@ export function RequestTable({
       })}
       {!items.length && (
         <tr>
-          <td colSpan={assigned ? 7 : 6}>
+          <td colSpan={headers.length}>
             <Empty>Não há pedidos com os filtros selecionados.</Empty>
           </td>
         </tr>

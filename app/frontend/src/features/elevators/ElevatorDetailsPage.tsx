@@ -250,7 +250,7 @@ export function ElevatorDetailsPage() {
         onBack={() => s.back(s.origin?.page || listPage(role))}
         action={
           manager && (
-            <Button className="primary" onClick={() => sendNotice(e)}>
+            <Button variant="primary" onClick={() => sendNotice(e)}>
               Enviar aviso de inspeção
             </Button>
           )

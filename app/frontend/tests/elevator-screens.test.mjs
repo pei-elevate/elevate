@@ -401,12 +401,12 @@ test('o cabeçalho «Válido até» ordena pela validade', async () => {
 
   const header = () =>
     [...document.querySelectorAll('th')].find((th) => th.textContent.startsWith('Válido até'));
-  await click('Válido até↕');
+  await click('Válido até');
   assert.equal(header().getAttribute('aria-sort'), 'ascending');
   assert.equal(listCalls(fetch).at(-1).get('sort'), 'valid_until');
   assert.equal(listCalls(fetch).at(-1).get('dir'), 'asc');
 
-  await click('Válido até▲');
+  await click('Válido até');
   assert.equal(header().getAttribute('aria-sort'), 'descending');
   assert.equal(listCalls(fetch).at(-1).get('dir'), 'desc');
 });

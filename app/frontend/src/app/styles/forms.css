@@ -142,24 +142,6 @@
   font-size: 14px;
 }
 
-.row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Botões dentro de tabelas: mais baixos e sem quebrar o texto. */
-.button.small {
-  min-height: 32px;
-  padding: 6px 12px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.row-actions .button {
-  font-size: 14px;
-}
 
 .danger-text {
   color: #9b2c1f !important;
