@@ -124,6 +124,18 @@ def test_schedules_an_awaiting_request(client: TestClient, db: Session, requests
     assert_unchanged(db, requests.awaiting, RequestStatus.SCHEDULED, datetime(2030, 12, 2, 10))
 
 
+def test_scheduling_is_the_requests_last_update(
+    client: TestClient, db: Session, requests: Requests
+):
+    """The owner sees the scheduled request at the top of the dashboard (ELEV-87)."""
+    before = datetime.now(LISBON).replace(tzinfo=None)
+    schedule(client, requests.awaiting, FUTURE, COMPANY_A)
+    after = datetime.now(LISBON).replace(tzinfo=None)
+
+    db.refresh(requests.awaiting)
+    assert before <= requests.awaiting.updated_at <= after
+
+
 def test_the_manager_sees_the_new_date(client: TestClient, requests: Requests):
     schedule(client, requests.awaiting, FUTURE, COMPANY_A)
 

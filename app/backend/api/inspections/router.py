@@ -64,7 +64,9 @@ Statuses = Annotated[list[RequestStatus] | None, Query(alias="status")]
 Paging = Annotated[PageParams, Depends(page_params)]
 Sorting = Annotated[
     SortParams,
-    Depends(sort_params(frozenset({"process_number", "submitted_at", "scheduled_at"}))),
+    Depends(
+        sort_params(frozenset({"process_number", "submitted_at", "scheduled_at", "updated_at"}))
+    ),
 ]
 Text = Annotated[str | None, Query(max_length=100)]
 
@@ -239,9 +241,9 @@ def submit_result(
     Results). Sent as multipart/form-data: the fields of ResultIn and the file report."""
     # One byte over the limit is enough to know it is too large, without reading it all.
     content = report.file.read(reports.MAX_BYTES + 1)
-    today = datetime.now(LOCAL_TIME).date()
+    now = datetime.now(LOCAL_TIME).replace(tzinfo=None)
     with http_errors():
-        return service.submit_result(db, user, request_id, data, content, report.filename, today)
+        return service.submit_result(db, user, request_id, data, content, report.filename, now)
 
 
 @router.get(

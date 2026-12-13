@@ -53,6 +53,7 @@ const completed = {
   equipment_type: 'elevator',
   status: 'completed',
   submitted_at: '2026-10-02T00:00:00',
+  updated_at: '2026-10-02T00:00:00',
   scheduled_at: '2026-11-19T10:00:00',
   elevator: {
     id: 4,
@@ -82,7 +83,7 @@ function stubApi(report = pdf) {
     if (/\/report$/.test(String(url))) return report();
     const assigned = assignedResponse(url, () => [completed]);
     if (assigned) return assigned;
-    const recent = String(url) === '/api/inspections/requests?dir=desc&size=6&sort=submitted_at';
+    const recent = String(url) === '/api/inspections/requests?dir=desc&size=6&sort=updated_at';
     const body = recent ? { items: [completed], total: 1, page: 1, size: 6 } : [];
     return new Response(JSON.stringify(body), { status: 200 });
   });
@@ -196,6 +197,7 @@ test('o histórico do elevador sabe de que pedido descarregar', () => {
     request_id: 8,
     process_number: '2026/0341',
     submitted_at: '2026-10-02T00:00:00',
+    updated_at: '2026-10-02T00:00:00',
     type: 'periodic',
     inspection_company: { name: 'Inspeave, Lda.' },
     performed_date: '2026-11-19',

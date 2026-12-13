@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +25,7 @@ NO_COMPANY = {"X-User-Id": "inspection-none"}
 MAINTENANCE = {"X-User-Id": "maintenance"}
 
 PDF = b"%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"
+LISBON = ZoneInfo("Europe/Lisbon")
 APPROVED = {"result": "approved", "performed_date": "2026-11-19", "valid_until": "2028-11-19"}
 FAILED = {
     "result": "failed",
@@ -158,6 +160,18 @@ def test_submits_an_approved_inspection(
     assert inspection.result == InspectionResult.APPROVED
     assert inspection.failed_status is None
     assert (reports_dir / inspection.report_file).read_bytes() == PDF
+
+
+def test_the_result_is_the_requests_last_update(
+    client: TestClient, db: Session, requests: Requests, reports_dir: Path
+):
+    """The owner sees the completed request at the top of the dashboard (ELEV-87)."""
+    before = datetime.now(LISBON).replace(tzinfo=None)
+    submit(client, requests.scheduled, APPROVED)
+    after = datetime.now(LISBON).replace(tzinfo=None)
+
+    db.refresh(requests.scheduled)
+    assert before <= requests.scheduled.updated_at <= after
 
 
 def test_a_failed_inspection_requires_action(client: TestClient, db: Session, requests: Requests):

@@ -302,6 +302,7 @@ def schedule_request(
 
     request.scheduled_at = scheduled_at
     request.status = RequestStatus.SCHEDULED
+    request.updated_at = now
     db.commit()
     return request
 
@@ -319,18 +320,19 @@ def submit_result(
     data: ResultIn,
     report: bytes,
     report_name: str | None,
-    today: date,
+    now: datetime,
 ) -> InspectionRequest:
     """Record the verdict and the PDF of a scheduled inspection (Submit Inspection Results).
 
     The request is completed and the inspection enters the elevator's history. A failed one
     starts as action required. Correcting a submitted result is out of scope: a completed
-    request is refused, like one still awaiting scheduling.
+    request is refused, like one still awaiting scheduling. now is Aveiro's local time, without
+    a time zone.
     """
     request = _own_request(db, user, request_id)
     if request.status != RequestStatus.SCHEDULED:
         raise RequestNotCompletable
-    if data.performed_date > today:
+    if data.performed_date > now.date():
         raise PerformedInFuture
     reports.check(report, report_name)
 
@@ -353,6 +355,7 @@ def submit_result(
             )
         )
         request.status = RequestStatus.COMPLETED
+        request.updated_at = now
         db.commit()
     except Exception:
         # Without the row, nothing would ever point to the file.

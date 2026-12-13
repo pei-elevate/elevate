@@ -4,6 +4,7 @@ export const navigation: Record<Role, [string, string, string][]> = {
   proprietario: [
     ['painel', 'Painel geral', 'dashboard'],
     ['elevadores', 'Os meus elevadores', 'elevators'],
+    ['pedidos', 'Pedidos em curso', 'calendar'],
   ],
   manutencao: [
     ['elevadores', 'Painel geral', 'dashboard'],
