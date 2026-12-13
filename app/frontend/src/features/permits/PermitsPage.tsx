@@ -60,16 +60,17 @@ export function PermitsPage() {
 
   // O email do alerta fica pendente no backend e sai no próximo envio automático.
   async function sendAlert(id: number) {
+    const show = s.modalHere();
     try {
       await alertPermitOwner(s.route.role, id);
-      s.setModal({
+      show({
         kind: 'result',
         title: 'Alerta emitido',
         body: 'Alerta emitido. O proprietário recebe o email dentro de uma hora.',
         tone: 'success',
       });
     } catch (error) {
-      s.setModal({
+      show({
         kind: 'result',
         title: 'Alerta não emitido',
         body: alertError(error),

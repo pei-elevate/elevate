@@ -79,6 +79,7 @@ export function ValidateRegistrationPage() {
         ? 'Aprovar os dados e atribuir uma referência interna ao elevador?'
         : `Motivo: ${reason.trim()}`,
       async () => {
+        const show = s.modalHere();
         try {
           const result = approve
             ? await approveRegistration(role, reg.id, chosen ? Number(chosen) : null)
@@ -91,7 +92,7 @@ export function ValidateRegistrationPage() {
           // A decisão muda o estado do alvará associado (por validar → registado).
           s.reloadPermits();
           reset();
-          s.setModal(
+          show(
             approve
               ? {
                   kind: 'result',
@@ -121,7 +122,7 @@ export function ValidateRegistrationPage() {
                 },
           );
         } catch (e) {
-          s.setModal({
+          show({
             kind: 'result',
             title: 'Decisão não guardada',
             body: decisionError(e),

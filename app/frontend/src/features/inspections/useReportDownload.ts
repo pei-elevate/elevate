@@ -20,8 +20,9 @@ export function useReportDownload() {
       s.report(r.id, r.result, undefined, bare);
       return;
     }
+    const show = s.modalHere();
     downloadReport(s.route.role, r.key).catch(() =>
-      s.setModal({
+      show({
         kind: 'result',
         title: 'Relatório não descarregado',
         body: 'Não foi possível descarregar o relatório. Tente novamente.',

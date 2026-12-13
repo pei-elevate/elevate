@@ -63,6 +63,7 @@ export function NewPermitForm() {
   }
 
   async function savePermit() {
+    const show = s.modalHere();
     setSaveError('');
     try {
       await form.save(async () => {
@@ -77,7 +78,7 @@ export function NewPermitForm() {
 
       return;
     }
-    s.setModal({
+    show({
       kind: 'result',
       title: 'Alvará registado',
       body: 'Alvará registado. Disponível para acompanhamento pelo gestor municipal.',

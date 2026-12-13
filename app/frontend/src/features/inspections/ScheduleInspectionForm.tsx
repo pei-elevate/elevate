@@ -43,6 +43,7 @@ export function ScheduleInspectionForm() {
     const key = request.key;
 
     setSaveError('');
+    const show = s.modalHere();
     try {
       await form.save(async () => {
         await scheduleRequest(s.route.role, key, `${values.date}T${values.time}`);
@@ -52,7 +53,7 @@ export function ScheduleInspectionForm() {
       setSaveError(scheduleError(error));
       return;
     }
-    s.setModal({
+    show({
       kind: 'result',
       title: 'Inspeção agendada',
       body: 'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.',

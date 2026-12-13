@@ -41,6 +41,7 @@ export function ResolveCorrection({
 
     setSaving(true);
     setSaveError('');
+    const show = s.modalHere();
     try {
       await resolveFailedInspection(s.route.role, failed.key, notes.trim());
     } catch (error) {
@@ -49,7 +50,7 @@ export function ResolveCorrection({
       return;
     }
     onResolved();
-    s.setModal({
+    show({
       kind: 'result',
       title: 'Correção registada',
       body: 'Correção registada.',

@@ -168,6 +168,8 @@ function useModel(initialRole: Role) {
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
   const [dashboardView, setDashboardView] = useState<Partial<Record<Role, DashboardView>>>({});
   const [modal, setModal] = useState<Modal | null>(null);
+  // Conta as mudanças de página ou de perfil: um resultado que chega depois de sair é descartado.
+  const visits = useRef(0);
   const dirty = useRef(false);
   const previous = useRef(location.key);
   const previousPage = useRef(`${route.role}${location.pathname}`);
@@ -195,6 +197,7 @@ function useModel(initialRole: Role) {
     previousPage.current = page;
     // Uma janela pertence à página e ao perfil onde foi aberta: ao sair, fecha-se sem correr o
     // onClose (quem saiu já escolheu para onde ir).
+    visits.current += 1;
     setModal(null);
     requestAnimationFrame(() => {
       main.current?.querySelector<HTMLElement>('h1')?.focus();
@@ -327,6 +330,18 @@ function useModel(initialRole: Role) {
     else go(fallback);
   }
 
+  /**
+   * Para ações que esperam pela API: chamada quando a ação começa, devolve uma função que abre
+   * a janela só se ainda se estiver na mesma página e perfil.
+   */
+  function modalHere() {
+    const visit = visits.current;
+
+    return (next: Modal) => {
+      if (visits.current === visit) setModal(next);
+    };
+  }
+
   /** Fecho pedido pelo utilizador (Fechar, Esc ou ×): no resultado, corre o onClose a seguir. */
   function closeModal() {
     const after = modal?.kind === 'result' ? modal.onClose : undefined;
@@ -447,6 +462,7 @@ function useModel(initialRole: Role) {
     reloadFailedPending: () => setFailedPendingReloads((n) => n + 1),
     modal,
     setModal,
+    modalHere,
     closeModal,
     dirty,
     main,

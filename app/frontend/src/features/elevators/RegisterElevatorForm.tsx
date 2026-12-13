@@ -81,6 +81,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
   }
 
   async function saveRegistration() {
+    const show = s.modalHere();
     setSaveError('');
     try {
       await form.save(async () => {
@@ -99,7 +100,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
 
       return;
     }
-    s.setModal({
+    show({
       kind: 'result',
       title: registration ? 'Registo corrigido' : 'Registo submetido',
       body: registration

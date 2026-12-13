@@ -34,6 +34,7 @@ export function ComplaintForm() {
   }
 
   async function saveComplaint() {
+    const show = s.modalHere();
     await form.save(() => {
       const id = crypto.randomUUID();
       s.setComplaints((items) => [
@@ -50,7 +51,7 @@ export function ComplaintForm() {
     });
     form.setValues((v) => ({ ...v, description: '', status: 'Aberta', received: localToday() }));
     form.setErrors({});
-    s.setModal({
+    show({
       kind: 'result',
       title: 'Reclamação registada',
       body: 'Reclamação registada.',

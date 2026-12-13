@@ -383,6 +383,32 @@ test('outro erro ao emitir o alerta pede para tentar novamente', async () => {
   await until(() => assert.ok(calls(fetch, 'GET').length > gets));
 });
 
+test('um alerta que só responde depois de mudar de página não abre o resultado', async () => {
+  const fetch = stubApi({ permits: [permit(1, 'missing')] });
+  // O pedido do alerta fica pendente até o teste o soltar.
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const reply = fetch.getMockImplementation();
+  fetch.mockImplementation(async (url, init) => {
+    if (/\/alerts$/.test(url)) await gate;
+    return reply(url, init);
+  });
+  const router = await mount('gestor', '/nao-registados');
+
+  await until(() => assert.match(text(), /Rua de Viseu 1/));
+  await click('Emitir alerta ao proprietário');
+  await confirmDialog('Emitir alerta');
+  await act(async () => router.navigate('/painel'));
+
+  await act(async () => release());
+  await until(() => assert.equal(alertCalls(fetch).length, 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.equal(dialog().open, false);
+  assert.doesNotMatch(text(), /O proprietário recebe o email dentro de uma hora/);
+});
+
 test('o resultado de um alerta não aparece noutra página nem noutro perfil', async () => {
   stubApi({ permits: [permit(1, 'missing')] });
   const router = await mount('gestor', '/nao-registados');

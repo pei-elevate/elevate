@@ -286,6 +286,19 @@ test('mudar de página com o resultado aberto fecha-o sem voltar à lista', asyn
   assert.equal(router.state.location.pathname, '/painel');
 });
 
+test('sair durante a gravação não abre o resultado noutra página', async () => {
+  stubApi(() => assigned);
+  const router = await mount('inspecao', '/agendar/9');
+
+  await scheduleFor('02/12/2030', '10:00');
+  // A gravação espera um pouco antes de ir à API: sai-se antes de ela acabar.
+  await act(async () => router.navigate('/painel'));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+
+  assert.equal(dialog().open, false);
+  assert.equal(router.state.location.pathname, '/painel');
+});
+
 test('um 409 deixa o formulário aberto com a mensagem', async () => {
   const fetch = stubApi(
     () => assigned,

@@ -51,6 +51,7 @@ export function InspectionResultForm() {
     const report = file;
 
     setSaveError('');
+    const show = s.modalHere();
     try {
       await form.save(async () => {
         await submitResult(s.route.role, key, values, report);
@@ -60,7 +61,7 @@ export function InspectionResultForm() {
       setSaveError(resultError(error));
       return;
     }
-    s.setModal({
+    show({
       kind: 'result',
       title: 'Resultado submetido',
       body: 'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.',
