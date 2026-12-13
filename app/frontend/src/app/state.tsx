@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router';
 import type { ReactNode } from 'react';
 import { navigation } from '@/app/navigation';
@@ -168,20 +176,21 @@ function useModel(initialRole: Role) {
   } | null>(null);
   const failedPending = savedFailedPending?.role === route.role ? savedFailedPending.count : null;
   const [failedPendingReloads, setFailedPendingReloads] = useState(0);
-  const [message, setMessage] = useState('');
   // Página de onde se partiu, para o breadcrumb poder voltar a ela (ex.: painel → detalhes).
   const [origin, setOrigin] = useState<Origin | null>(null);
   // Vista do painel (tabela ou calendário, mês, pesquisa), mantida ao voltar de outra página.
   const [dashboardView, setDashboardView] = useState<Partial<Record<Role, DashboardView>>>({});
-  const [modal, setModal] = useState<{
-    title: string;
-    body: ReactNode;
-    confirm?: () => void;
-    label?: string;
-    // Sem botão «Fechar» no rodapé: fecha-se apenas pela cruz.
-    bare?: boolean;
-    tone?: 'danger';
-  } | null>(null);
+  const [modal, setModalState] = useState<Modal | null>(null);
+  // A janela aberta agora, para as respostas da API que chegam depois (o estado ficaria antigo).
+  const shown = useRef<Modal | null>(null);
+  // Resultados que chegaram com outra janela aberta: aparecem, por ordem, quando ela fechar.
+  const waiting = useRef<Modal[]>([]);
+  // Conta as mudanças de página ou de perfil: um resultado que chega depois de sair é descartado.
+  const visits = useRef(0);
+  const setModal = useCallback((next: Modal | null) => {
+    shown.current = next;
+    setModalState(next);
+  }, []);
   const dirty = useRef(false);
   const previous = useRef(location.key);
   const previousPage = useRef(`${route.role}${location.pathname}`);
@@ -205,11 +214,16 @@ function useModel(initialRole: Role) {
     const page = `${route.role}${location.pathname}`;
     if (previousPage.current === page) return;
     previousPage.current = page;
+    // Uma janela pertence à página e ao perfil onde foi aberta: ao sair, fecha-se sem correr o
+    // onClose (quem saiu já escolheu para onde ir).
+    visits.current += 1;
+    waiting.current = [];
+    setModal(null);
     requestAnimationFrame(() => {
       main.current?.querySelector<HTMLElement>('h1')?.focus();
       window.scrollTo(0, 0);
     });
-  }, [location.key, location.pathname, route.role]);
+  }, [location.key, location.pathname, route.role, setModal]);
   useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty.current) {
@@ -352,8 +366,35 @@ function useModel(initialRole: Role) {
     else go(fallback, id, route.role, null, true);
   }
 
-  function notify(text: string) {
-    setMessage(text);
+  // Fechada uma janela, mostra o resultado seguinte que estava à espera.
+  useEffect(() => {
+    if (modal) return;
+    const next = waiting.current.shift();
+    if (next) setModal(next);
+  }, [modal, setModal]);
+
+  /**
+   * Para ações que esperam pela API: chamada quando a ação começa, devolve uma função que mostra
+   * o resultado só se ainda se estiver na mesma página e perfil. Se entretanto se abriu outra
+   * janela, o resultado espera que ela feche; a janela que lançou a ação (ex.: o formulário da
+   * correção) pode ser substituída por ele.
+   */
+  function modalHere() {
+    const visit = visits.current;
+    const owner = shown.current;
+
+    return (next: Modal) => {
+      if (visits.current !== visit) return;
+      if (shown.current === null || shown.current === owner) setModal(next);
+      else waiting.current.push(next);
+    };
+  }
+
+  /** Fecho pedido pelo utilizador (Fechar, Esc ou ×): no resultado, corre o onClose a seguir. */
+  function closeModal() {
+    const after = modal?.kind === 'result' ? modal.onClose : undefined;
+    setModal(null);
+    after?.();
   }
 
   function confirm(
@@ -363,7 +404,7 @@ function useModel(initialRole: Role) {
     label = 'Confirmar',
     tone?: 'danger',
   ) {
-    setModal({ title, body, confirm: action, label, tone });
+    setModal({ kind: 'confirm', title, body, confirm: action, label, tone });
   }
 
   function canResolveComplaint(id: string) {
@@ -379,7 +420,7 @@ function useModel(initialRole: Role) {
       'Confirma que o problema foi resolvido?',
       () => {
         setComplaints((items) => resolveComplaintRule(items, elevators, id, route.role));
-        notify('Reclamação assinalada como resolvida.');
+        setModal(successResult('Reclamação resolvida', 'Reclamação assinalada como resolvida.'));
       },
       'Resolver',
     );
@@ -388,6 +429,7 @@ function useModel(initialRole: Role) {
   function report(id: string, result = 'Aprovada', file?: File, bare = false) {
     const uploaded = file;
     setModal({
+      kind: 'content',
       title: `Relatório — ${id}`,
       bare,
       body: (
@@ -461,16 +503,50 @@ function useModel(initialRole: Role) {
     setUrbanNotices,
     failedPending,
     reloadFailedPending: () => setFailedPendingReloads((n) => n + 1),
-    message,
-    setMessage,
     modal,
     setModal,
+    modalHere,
+    closeModal,
     dirty,
     main,
-    notify,
     confirm,
     report,
   };
+}
+
+/**
+ * A janela da app, num de três tipos:
+ * - content: conteúdo para ler (ajuda, relatório, dados); `bare` tira o «Fechar» do rodapé;
+ * - confirm: pergunta antes de uma ação, com Cancelar e o botão da ação;
+ * - result: o resultado de uma ação, com um ícone de sucesso ou de erro; `onClose` corre
+ *   quando o utilizador a fecha (ex.: um formulário volta à lista).
+ */
+export type Modal =
+  | { kind: 'content'; title: string; body: ReactNode; bare?: boolean }
+  | {
+      kind: 'confirm';
+      title: string;
+      body: ReactNode;
+      confirm: () => void;
+      label: string;
+      tone?: 'danger';
+    }
+  | {
+      kind: 'result';
+      title: string;
+      body: ReactNode;
+      tone: 'success' | 'danger';
+      onClose?: () => void;
+    };
+
+/** Resultado de uma ação que correu bem; `onClose` corre quando o utilizador o fecha. */
+export function successResult(title: string, body: ReactNode, onClose?: () => void): Modal {
+  return { kind: 'result', title, body, tone: 'success', onClose };
+}
+
+/** Resultado de uma ação que falhou. */
+export function errorResult(title: string, body: ReactNode): Modal {
+  return { kind: 'result', title, body, tone: 'danger' };
 }
 
 const Context = createContext<ReturnType<typeof useModel> | null>(null);

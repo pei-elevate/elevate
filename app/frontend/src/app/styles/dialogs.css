@@ -9,38 +9,6 @@
   font-size: 14px;
 }
 
-@keyframes feedback-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-.feedback {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid #a7d5c7;
-  background: #e6f5ef;
-  color: #0b6158;
-  border-radius: 8px;
-  padding: 16px 20px;
-  margin-bottom: 24px;
-  font-size: 14px;
-  animation: feedback-in var(--dur-base) var(--ease-out);
-}
-
-.feedback > span:nth-child(2) {
-  flex: 1;
-}
-
-.feedback button {
-  border: 0;
-  background: none;
-  font-size: 24px;
-  color: #0b6158;
-}
-
 dialog {
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -113,6 +81,66 @@ dialog.danger .button.primary {
 
 dialog.danger .button.primary:hover {
   background: #7f2318;
+}
+
+/* Janela de resultado (ELEV-77): o círculo diz se correu bem (verde) ou mal (vermelho);
+   o título diz o quê. Mesmo cabeçalho das outras janelas, corpo centrado. */
+dialog.success .dialog-header h2 {
+  color: #0b6158;
+}
+
+dialog.success .button.primary {
+  background: #0b6158;
+  border-color: #0b6158;
+}
+
+dialog.success .button.primary:hover {
+  background: #084a43;
+}
+
+dialog.result .dialog-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 46ch;
+  margin: 0 auto;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+dialog.result .dialog-body > p {
+  margin: 4px 0;
+}
+
+.result-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 4px 0 18px;
+  border-radius: 50%;
+  background: #0b6158;
+  color: white;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  animation: result-icon-in var(--dur-base) var(--ease-out) var(--dur-fast) backwards;
+}
+
+dialog.danger .result-icon {
+  background: #9b2c1f;
+}
+
+@keyframes result-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+dialog.result .form-actions .button {
+  flex: 1;
 }
 
 .dialog-header {

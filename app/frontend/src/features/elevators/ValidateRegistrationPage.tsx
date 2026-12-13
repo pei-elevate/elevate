@@ -12,7 +12,7 @@ import { Icon } from '@/shared/ui/Icon';
 import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
-import { usePrototype } from '@/app/state';
+import { errorResult, successResult, usePrototype } from '@/app/state';
 
 export function ValidateRegistrationPage() {
   const s = usePrototype();
@@ -79,6 +79,7 @@ export function ValidateRegistrationPage() {
         ? 'Aprovar os dados e atribuir uma referência interna ao elevador?'
         : `Motivo: ${reason.trim()}`,
       async () => {
+        const show = s.modalHere();
         try {
           const result = approve
             ? await approveRegistration(role, reg.id, chosen ? Number(chosen) : null)
@@ -91,34 +92,26 @@ export function ValidateRegistrationPage() {
           // A decisão muda o estado do alvará associado (por validar → registado).
           s.reloadPermits();
           reset();
-          s.setModal(
+          show(
             approve
-              ? {
-                  title: 'Registo aprovado',
-                  body: (
-                    <>
-                      <p>{summary}, foi aprovado.</p>
-                      <p>
-                        <strong>Referência interna atribuída:</strong> {result.internal_reference}
-                      </p>
-                    </>
-                  ),
-                }
-              : {
-                  title: 'Registo rejeitado',
-                  body: (
-                    <>
-                      <p>{summary}, foi rejeitado.</p>
-                      <p>
-                        <strong>Motivo:</strong> {result.rejected_reason}
-                      </p>
-                    </>
-                  ),
-                  tone: 'danger',
-                },
+              ? successResult(
+                  'Registo aprovado',
+                  <p>
+                    <strong>Referência interna atribuída:</strong> {result.internal_reference}
+                  </p>,
+                )
+              : successResult(
+                  'Rejeição registada',
+                  <>
+                    <p>{summary}, foi rejeitado.</p>
+                    <p>
+                      <strong>Motivo:</strong> {result.rejected_reason}
+                    </p>
+                  </>,
+                ),
           );
         } catch (e) {
-          s.setModal({ title: 'Decisão não guardada', body: decisionError(e), tone: 'danger' });
+          show(errorResult('Decisão não guardada', decisionError(e)));
           retry();
         }
       },

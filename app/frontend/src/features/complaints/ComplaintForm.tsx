@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { validateComplaint } from '@/features/complaints/validation';
 import { FormShell } from '@/shared/forms/FormShell';
 import { useSubmissionForm } from '@/shared/forms/useSubmissionForm';
@@ -34,6 +34,7 @@ export function ComplaintForm() {
   }
 
   async function saveComplaint() {
+    const show = s.modalHere();
     await form.save(() => {
       const id = crypto.randomUUID();
       s.setComplaints((items) => [
@@ -47,11 +48,10 @@ export function ComplaintForm() {
         },
         ...items,
       ]);
-      s.notify('Reclamação registada.');
     });
     form.setValues((v) => ({ ...v, description: '', status: 'Aberta', received: localToday() }));
     form.setErrors({});
-    back();
+    show(successResult('Reclamação registada', 'Reclamação registada.', back));
   }
 
   return (

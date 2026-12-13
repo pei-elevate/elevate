@@ -75,21 +75,54 @@ export function requestUnavailable(
   return null;
 }
 
-export function RequestBreadcrumb({
-  label,
-  onBack,
-  elevatorId,
-}: {
-  label: string;
-  onBack: () => void;
-  elevatorId?: string;
-}) {
+/** Enquanto o pedido não chega da API, comum ao agendamento e ao resultado. */
+export function RequestLoading({ title }: { title: string }) {
   return (
-    <div className="breadcrumb">
-      <button onClick={onBack}>{label}</button>
-      <span>/</span>
-      <span>{elevatorId}</span>
-    </div>
+    <>
+      <Heading title={title} />
+      <p role="status">A carregar pedido…</p>
+    </>
+  );
+}
+
+/**
+ * Topo dos formulários de um pedido (agendamento e resultado): caminho de volta à lista
+ * `parent`, título com o processo e o estado, e o erro da última gravação.
+ */
+export function RequestFormHeader({
+  title,
+  label,
+  parent,
+  request,
+  saveError,
+}: {
+  title: string;
+  label: string;
+  parent: string;
+  request: Request;
+  saveError: string;
+}) {
+  const s = usePrototype();
+
+  return (
+    <>
+      <div className="breadcrumb">
+        <button onClick={() => s.go(parent)}>{label}</button>
+        <span>/</span>
+        <span>{request.elevator}</span>
+      </div>
+      <Heading
+        title={title}
+        description={`Processo n.º ${request.id}`}
+        status={request.status}
+        onBack={s.route.id ? () => s.back(parent) : undefined}
+      />
+      {saveError && (
+        <div role="alert">
+          <Banner tone="warning">{saveError}</Banner>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { usePrototype } from '@/app/state';
+import { errorResult, usePrototype } from '@/app/state';
 import { downloadReport } from '@/features/inspections/api';
 
 /** O que identifica o relatório de uma linha: `key` (id do pedido na API) e, sem ela, os dados de exemplo. */
@@ -20,8 +20,14 @@ export function useReportDownload() {
       s.report(r.id, r.result, undefined, bare);
       return;
     }
+    const show = s.modalHere();
     downloadReport(s.route.role, r.key).catch(() =>
-      s.notify('Não foi possível descarregar o relatório. Tente novamente.'),
+      show(
+        errorResult(
+          'Relatório não descarregado',
+          'Não foi possível descarregar o relatório. Tente novamente.',
+        ),
+      ),
     );
   };
 }

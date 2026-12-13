@@ -13,7 +13,7 @@ import { Heading } from '@/shared/ui/Heading';
 import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Tabs } from '@/shared/ui/Tabs';
-import { usePrototype } from '@/app/state';
+import { errorResult, successResult, usePrototype } from '@/app/state';
 
 const tabStatus: Record<string, PermitStatus> = {
   'Por registar': 'missing',
@@ -59,12 +59,18 @@ export function PermitsPage() {
   const pages = usePagination(items, { reset: tab });
 
   // O email do alerta fica pendente no backend e sai no próximo envio automático.
-  async function sendAlert(id: number) {
+  async function sendAlert({ id, permit_number }: ApiPermit) {
+    const show = s.modalHere();
     try {
       await alertPermitOwner(s.route.role, id);
-      s.notify('Alerta emitido. O proprietário recebe o email dentro de uma hora.');
+      show(
+        successResult(
+          'Alerta emitido',
+          `Alerta do alvará ${permit_number} emitido. O proprietário recebe o email dentro de uma hora.`,
+        ),
+      );
     } catch (error) {
-      s.notify(alertError(error));
+      show(errorResult('Alerta não emitido', alertError(error)));
     }
     s.reloadPermits();
   }
@@ -164,7 +170,7 @@ export function PermitsPage() {
                             s.confirm(
                               'Emitir alerta ao proprietário',
                               `Já foi enviado um aviso a ${formatDate(alerted)}. Reemitir alerta?`,
-                              () => sendAlert(p.id),
+                              () => sendAlert(p),
                               'Emitir alerta',
                             )
                           }
@@ -177,7 +183,7 @@ export function PermitsPage() {
                             s.confirm(
                               'Emitir alerta ao proprietário',
                               `Enviar a ${p.owner_name} um alerta por email sobre os elevadores por registar de ${p.address}?`,
-                              () => sendAlert(p.id),
+                              () => sendAlert(p),
                               'Emitir alerta',
                             )
                           }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePrototype } from '@/app/state';
+import { successResult, usePrototype } from '@/app/state';
 import { createPermit, permitError } from '@/features/permits/api';
 import type { NewPermitBody } from '@/features/permits/api';
 import { validatePermit } from '@/features/permits/validation';
@@ -63,12 +63,12 @@ export function NewPermitForm() {
   }
 
   async function savePermit() {
+    const show = s.modalHere();
     setSaveError('');
     try {
       await form.save(async () => {
         await createPermit(s.route.role, toNewPermitBody(values));
         s.reloadPermits();
-        s.notify('Alvará registado. Disponível para acompanhamento pelo gestor municipal.');
       });
     } catch (error) {
       const { field, message } = permitError(error);
@@ -78,7 +78,13 @@ export function NewPermitForm() {
 
       return;
     }
-    back();
+    show(
+      successResult(
+        'Alvará registado',
+        'Alvará registado. Disponível para acompanhamento pelo gestor municipal.',
+        back,
+      ),
+    );
   }
 
   return (
