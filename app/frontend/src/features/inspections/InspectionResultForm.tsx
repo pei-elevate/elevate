@@ -39,7 +39,7 @@ export function InspectionResultForm() {
   function submit(event: FormEvent) {
     form.submit(
       event,
-      () => validateResult(values, file),
+      () => validateResult(values, file, localToday(), request?.date),
       () => {
         void saveResult();
       },

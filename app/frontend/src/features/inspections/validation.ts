@@ -18,7 +18,13 @@ export function validateSchedule(v: Values, file: Upload | null, today = localTo
   return errors;
 }
 
-export function validateResult(v: Values, file: Upload | null, today = localToday()) {
+/** `requested` é a data do pedido (AAAA-MM-DD): a inspeção não pode ser anterior. */
+export function validateResult(
+  v: Values,
+  file: Upload | null,
+  today = localToday(),
+  requested = '',
+) {
   const errors: Values = {};
   const required = requiredIn(errors, v);
 
@@ -28,6 +34,8 @@ export function validateResult(v: Values, file: Upload | null, today = localToda
   required('performed', 'a data de realização');
 
   if (v.performed > today) errors.performed = 'A data de realização não pode ser futura.';
+  else if (v.performed && v.performed < requested)
+    errors.performed = 'A data de realização não pode ser anterior à do pedido.';
 
   if (v.result === 'Reprovada') required('nonconformities', 'as não conformidades');
 

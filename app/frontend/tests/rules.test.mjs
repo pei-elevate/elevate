@@ -101,6 +101,13 @@ test('regras do protótipo', () => {
       { name: 'relatorio.pdf', type: 'application/pdf', size: 10485761 },
     ).document,
   );
+  const performedError = (performed) =>
+    validateResult({ result: 'Reprovada', performed }, null, '2026-10-19', '2026-10-02').performed;
+  assert.equal(
+    performedError('2026-10-01'),
+    'A data de realização não pode ser anterior à do pedido.',
+  );
+  assert.equal(performedError('2026-10-02'), undefined);
   assert.ok(
     data.validateSubmission('agendar', { date: '2026-10-18', time: '10:00' }, null, '2026-10-19')
       .date,

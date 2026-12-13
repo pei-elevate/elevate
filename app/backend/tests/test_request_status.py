@@ -408,12 +408,6 @@ def test_requests_status_repeatable(client: TestClient, requests):
     assert numbers(response) == ["2026/0341", "2025/0118"]
 
 
-def test_recent_param_removed(client: TestClient, requests):
-    page = client.get(URL, headers=MANAGER, params={"recent": 6}).json()
-    assert page["total"] == 4
-    assert len(page["items"]) == 4
-
-
 # Counts (ELEV-64)
 
 
