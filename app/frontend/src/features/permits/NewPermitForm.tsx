@@ -68,7 +68,6 @@ export function NewPermitForm() {
       await form.save(async () => {
         await createPermit(s.route.role, toNewPermitBody(values));
         s.reloadPermits();
-        s.notify('Alvará registado. Disponível para acompanhamento pelo gestor municipal.');
       });
     } catch (error) {
       const { field, message } = permitError(error);
@@ -78,7 +77,13 @@ export function NewPermitForm() {
 
       return;
     }
-    back();
+    s.setModal({
+      kind: 'result',
+      title: 'Alvará registado',
+      body: 'Alvará registado. Disponível para acompanhamento pelo gestor municipal.',
+      tone: 'success',
+      onClose: back,
+    });
   }
 
   return (

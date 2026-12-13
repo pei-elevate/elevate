@@ -116,6 +116,8 @@ async function until(check, timeout = 2000) {
 
 const text = () => container.textContent;
 const value = (name) => container.querySelector(`[name="${name}"]`).value;
+const dialogTitle = () => container.querySelector('#dialog-title').textContent;
+const dialogBody = () => container.querySelector('#dialog-body').textContent;
 
 function button(label) {
   const found = [...container.querySelectorAll('button')].find((b) =>
@@ -173,6 +175,11 @@ test('a empresa de manutenção submete um registo novo', async () => {
   await fillValidRegistration();
   await submit();
 
+  // O resultado abre por cima do formulário; fechá-lo com a cruz volta à lista.
+  await until(() => assert.equal(dialogTitle(), 'Registo submetido'));
+  assert.match(dialogBody(), /Registo submetido\. Aguarda validação municipal\./);
+  assert.equal(router.state.location.pathname, '/registar');
+  await act(async () => container.querySelector('.close-dialog').click());
   await until(() => assert.equal(router.state.location.pathname, '/elevadores'));
   const [[url, init]] = saves(fetch);
   assert.equal(url, '/api/registrations');
@@ -191,7 +198,6 @@ test('a empresa de manutenção submete um registo novo', async () => {
     owner_phone: null,
     registration_document: null,
   });
-  assert.match(text(), /Registo submetido\. Aguarda validação municipal\./);
 });
 
 test('um n.º DGE repetido fica marcado no seu campo', async () => {
@@ -246,6 +252,11 @@ test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
   await act(async () => type('address', 'Rua do Gravito 7A'));
   await click('Voltar a submeter');
 
+  await until(() => assert.equal(dialogTitle(), 'Registo corrigido'));
+  assert.match(dialogBody(), /Registo corrigido e novamente submetido para validação\./);
+  await act(async () =>
+    [...container.querySelectorAll('dialog button')].find((b) => b.textContent === 'Fechar').click(),
+  );
   await until(() => assert.equal(router.state.location.pathname, '/elevadores'));
   const [[url, init]] = saves(fetch);
   assert.equal(url, '/api/registrations/7');
@@ -255,7 +266,6 @@ test('um registo rejeitado é corrigido e volta a ser submetido', async () => {
   assert.equal(body.owner_type, 'individual');
   // Sem novo ficheiro, fica o documento que já tinha.
   assert.equal(body.registration_document, 'contrato.pdf');
-  assert.match(text(), /Registo corrigido e novamente submetido para validação\./);
 });
 
 test('só um registo rejeitado da própria empresa se pode corrigir', async () => {

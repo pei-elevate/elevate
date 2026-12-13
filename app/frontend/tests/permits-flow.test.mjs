@@ -206,10 +206,13 @@ test('o Urbanismo vê os alvarás da API e regista um novo', async () => {
   await fillValidPermit();
   await submit();
 
+  await until(() => assert.equal(dialogTitle(), 'Alvará registado'));
+  assert.match(dialogBody(), /Disponível para acompanhamento pelo gestor municipal\./);
+  assert.equal(router.state.location.pathname, '/novo-aviso');
+  await confirmDialog('Fechar');
   await until(() => assert.equal(router.state.location.pathname, '/avisos'));
   assert.equal(calls(fetch, 'POST').length, 1);
   assert.equal(JSON.parse(calls(fetch, 'POST')[0][1].body).permit_number, '200/2026');
-  assert.match(text(), /Alvará registado/);
   // A lista volta a ser pedida para mostrar o novo alvará.
   await until(() => assert.ok(calls(fetch, 'GET').length >= 2));
 });

@@ -55,15 +55,18 @@ export function InspectionResultForm() {
       await form.save(async () => {
         await submitResult(s.route.role, key, values, report);
         s.reloadCounts();
-        s.notify(
-          'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.',
-        );
       });
     } catch (error) {
       setSaveError(resultError(error));
       return;
     }
-    back();
+    s.setModal({
+      kind: 'result',
+      title: 'Resultado submetido',
+      body: 'Resultado submetido. O relatório fica no histórico do elevador, para a Câmara, o proprietário e a empresa de manutenção.',
+      tone: 'success',
+      onClose: back,
+    });
   }
 
   if (s.route.role === 'inspecao' && loading)

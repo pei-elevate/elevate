@@ -47,11 +47,16 @@ export function ComplaintForm() {
         },
         ...items,
       ]);
-      s.notify('Reclamação registada.');
     });
     form.setValues((v) => ({ ...v, description: '', status: 'Aberta', received: localToday() }));
     form.setErrors({});
-    back();
+    s.setModal({
+      kind: 'result',
+      title: 'Reclamação registada',
+      body: 'Reclamação registada.',
+      tone: 'success',
+      onClose: back,
+    });
   }
 
   return (

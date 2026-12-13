@@ -100,6 +100,15 @@ async function mount(path) {
 
 const main = () => document.querySelector('main').textContent;
 const page = () => document.body.textContent;
+const dialogTitle = () => document.querySelector('#dialog-title').textContent;
+const dialogBody = () => document.querySelector('#dialog-body').textContent;
+
+/** Fecha a janela aberta com o botão de texto exato `label`. */
+async function closeWith(label) {
+  await act(async () =>
+    [...document.querySelectorAll('dialog button')].find((b) => b.textContent === label).click(),
+  );
+}
 
 async function until(check, timeout = 2000) {
   const start = Date.now();
@@ -218,13 +227,16 @@ test('uma inspeção aprovada é gravada na API e volta às atribuídas', async 
   await fill({ performed: '19/11/2026', validUntil: '19/11/2028' });
   await send();
 
+  await until(() => assert.equal(dialogTitle(), 'Resultado submetido'));
+  assert.match(dialogBody(), /O relatório fica no histórico do elevador/);
+  assert.equal(router.state.location.pathname, '/resultado/3');
+  await closeWith('Fechar');
   await until(() => assert.equal(router.state.location.pathname, '/atribuidas'));
   const [[url, init]] = posts(fetch);
   assert.equal(url, '/api/inspections/requests/3/result');
   assert.equal(init.body.get('result'), 'approved');
   assert.equal(init.body.get('performed_date'), '2026-11-19');
   assert.equal(init.body.get('valid_until'), '2028-11-19');
-  assert.match(page(), /Resultado submetido/);
   // A lista volta a ser pedida, com o pedido já concluído.
   assert.ok(fetch.mock.calls.some(([u]) => String(u).startsWith('/api/inspections/assigned?')));
 });

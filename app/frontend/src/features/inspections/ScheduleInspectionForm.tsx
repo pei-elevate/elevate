@@ -47,15 +47,18 @@ export function ScheduleInspectionForm() {
       await form.save(async () => {
         await scheduleRequest(s.route.role, key, `${values.date}T${values.time}`);
         s.reloadCounts();
-        s.notify(
-          'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.',
-        );
       });
     } catch (error) {
       setSaveError(scheduleError(error));
       return;
     }
-    back();
+    s.setModal({
+      kind: 'result',
+      title: 'Inspeção agendada',
+      body: 'Inspeção agendada. A data fica visível para a Câmara, a empresa de manutenção e o proprietário.',
+      tone: 'success',
+      onClose: back,
+    });
   }
 
   if (s.route.role === 'inspecao' && loading)

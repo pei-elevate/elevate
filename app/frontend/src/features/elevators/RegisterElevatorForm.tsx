@@ -90,11 +90,6 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
         if (registration) await correctRegistration(s.route.role, registration.id, body);
         else await submitRegistration(s.route.role, body);
         s.reloadSubmittedRegistrations();
-        s.notify(
-          registration
-            ? 'Registo corrigido e novamente submetido para validação.'
-            : 'Registo submetido. Aguarda validação municipal.',
-        );
       });
     } catch (error) {
       const { field, message } = registrationError(error);
@@ -104,7 +99,15 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
 
       return;
     }
-    back();
+    s.setModal({
+      kind: 'result',
+      title: registration ? 'Registo corrigido' : 'Registo submetido',
+      body: registration
+        ? 'Registo corrigido e novamente submetido para validação.'
+        : 'Registo submetido. Aguarda validação municipal.',
+      tone: 'success',
+      onClose: back,
+    });
   }
 
   return (
