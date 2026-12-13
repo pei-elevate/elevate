@@ -98,12 +98,9 @@ export function ValidateRegistrationPage() {
                   kind: 'result',
                   title: 'Registo aprovado',
                   body: (
-                    <>
-                      <p>{summary}, foi aprovado.</p>
-                      <p>
-                        <strong>Referência interna atribuída:</strong> {result.internal_reference}
-                      </p>
-                    </>
+                    <p>
+                      <strong>Referência interna atribuída:</strong> {result.internal_reference}
+                    </p>
                   ),
                   tone: 'success',
                 }

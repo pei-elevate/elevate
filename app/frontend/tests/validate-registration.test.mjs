@@ -244,7 +244,9 @@ test('aprovar envia o alvará escolhido e mostra a referência atribuída', asyn
   await until(() => assert.equal(title(), 'Registo aprovado'));
   assert.ok(dialog().classList.contains('success'));
   assert.deepEqual(decisions(fetch), [['/api/registrations/1/approve', { permit_id: 6 }]]);
-  assert.match(dialog().textContent, /01\.05\.0100/);
+  // Só o título e, por baixo, a referência atribuída.
+  const body = [...container.querySelectorAll('#dialog-body > p')].map((p) => p.textContent);
+  assert.deepEqual(body, ['Referência interna atribuída: 01.05.0100']);
 });
 
 test('aprovar sem alvará envia permit_id nulo', async () => {
