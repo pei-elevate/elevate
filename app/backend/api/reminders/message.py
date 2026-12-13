@@ -39,5 +39,25 @@ def notice_body(elevator: Elevator, due_date: date, days_left: int) -> str:
     )
 
 
+EXPIRED_SUBJECT = "Certificado de inspeção caducado"
+
+
+def expired_body(elevator: Elevator, valid_until: date) -> str:
+    """The text of the expired certificate notice (ELEV-89), without the greeting and the footer.
+    Only sent when no inspection was requested, so it asks for one."""
+    place = f"{elevator.address}, {elevator.postal_code} {elevator.parish}"
+    if elevator.building:
+        place += f", {elevator.building}"
+    return (
+        "Informamos que o certificado de inspeção do elevador abaixo identificado caducou a "
+        f"{valid_until:%d/%m/%Y}, não tendo sido apresentado o respetivo pedido de inspeção "
+        "periódica.\n\n"
+        f"Elevador: {elevator.internal_reference}\n"
+        f"Morada: {place}\n\n"
+        "Solicitamos que apresente o pedido de inspeção periódica à Câmara Municipal de Aveiro "
+        "com a maior brevidade."
+    )
+
+
 def email_body(body: str) -> str:
     return f"{GREETING}\n\n{body}\n\n{FOOTER}"
