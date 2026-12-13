@@ -68,9 +68,8 @@ td .button {
 }
 
 /* A coluna encolhe até ao conteúdo, para não ficar com o espaço que sobra da tabela: assim a
-   largura comum é a do botão ou da etiqueta maior, e não a da coluna esticada. */
-td:has(> .button),
-td:has(> .badge) {
+   largura comum é a do botão maior, e não a da coluna esticada. */
+td:has(> .button) {
   width: 1%;
 }
 
@@ -249,11 +248,6 @@ td:has(> .badge) {
     width: auto;
   }
 
-  .stacked td > .badge {
-    display: inline-flex;
-    width: auto;
-  }
-
   .stacked tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -390,33 +384,37 @@ tbody tr:hover {
   background: #fbfdfd;
 }
 
+/* Mais pequena e leve do que um botão (que é retangular, maior e a negrito): mostra um estado,
+   não é para clicar. A fonte só tem Regular e Bold, por isso o leve é o 400. */
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border-radius: 20px;
-  padding: 4px 10px;
-  font-size: 14px;
+  padding: 3px 10px;
+  font-size: 13px;
   line-height: 1.25;
-  font-weight: 700;
+  font-weight: 400;
   background: #e8eef0;
   color: #3d5660;
   white-space: nowrap;
 }
 
-/* O mesmo para as etiquetas de estado: numa coluna, ficam todas da largura da maior, com o
-   texto ao centro. Várias na mesma célula ficam umas por baixo das outras. */
-td > .badge {
+/* As etiquetas de estado ficam com a largura do texto, encostadas à esquerda, para os pontos
+   alinharem e não parecerem botões. Várias na mesma célula ficam umas por baixo das outras. */
+td:has(> .badge + .badge) > .badge {
   display: flex;
-  justify-content: center;
-  width: 100%;
+  width: fit-content;
 }
 
 td > .badge + .badge {
   margin-top: 6px;
 }
 
+/* Descido 1px: centrado na linha ficava acima do meio das letras minúsculas. */
 .badge i {
+  position: relative;
+  top: 1px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
