@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, update
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, with_expression
 
 from api.accounts.models import MaintenanceCompany
@@ -239,6 +239,19 @@ def has_reinspection(db: Session, inspection_id: int) -> bool:
         InspectionRequest.original_inspection_id == inspection_id
     )
     return db.scalar(query.limit(1)) is not None
+
+
+def touch_open_reinspections(db: Session, inspection_id: int, now: datetime) -> None:
+    """Mark the open re-inspections of the failed inspection as changed now: the owner sees
+    them move once the correction is confirmed (ELEV-87)."""
+    db.execute(
+        update(InspectionRequest)
+        .where(
+            InspectionRequest.original_inspection_id == inspection_id,
+            InspectionRequest.status != RequestStatus.COMPLETED,
+        )
+        .values(updated_at=now)
+    )
 
 
 def held() -> ColumnElement[bool]:

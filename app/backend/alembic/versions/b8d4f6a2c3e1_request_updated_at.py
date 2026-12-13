@@ -23,13 +23,20 @@ def upgrade() -> None:
     """Upgrade schema.
 
     The requests that already exist did not record when they were scheduled. A completed one
-    takes the moment its result was recorded, and any other one the moment it arrived.
+    takes the moment its result was recorded, and any other one the moment it arrived. The
+    database records inspections.created_at in UTC, and updated_at is in Aveiro's local time,
+    like submitted_at.
     """
     op.add_column("inspection_requests", sa.Column("updated_at", sa.DateTime(), nullable=True))
     op.execute(
         """
         UPDATE inspection_requests AS r
-        SET updated_at = GREATEST(r.submitted_at, COALESCE(i.created_at, r.submitted_at))
+        SET updated_at = GREATEST(
+            r.submitted_at,
+            COALESCE(
+                i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Lisbon', r.submitted_at
+            )
+        )
         FROM inspection_requests AS s
         LEFT JOIN inspections AS i ON i.request_id = s.id
         WHERE s.id = r.id

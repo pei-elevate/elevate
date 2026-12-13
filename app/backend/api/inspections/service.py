@@ -188,7 +188,8 @@ def resolve_failed(
     Aveiro's local time, without a time zone.
 
     The owner gets a notice on the elevator, in the same transaction, and an email when they
-    still have to request the re-inspection (the hourly job of the reminders sends it).
+    still have to request the re-inspection (the hourly job of the reminders sends it). A
+    re-inspection already requested counts as updated now (ELEV-87).
     """
     inspection = repository.get_failed_for_update(db, inspection_id)
     if (
@@ -203,6 +204,8 @@ def resolve_failed(
     inspection.failed_status = FailedInspectionStatus.RESOLVED
     inspection.correction_notes = notes
     inspection.resolved_at = now
+    # The re-inspection already requested loses its mark: a change the owner follows.
+    repository.touch_open_reinspections(db, inspection.id, now)
     _tell_the_owner(db, inspection, now)
     db.commit()
     # Read again as the list shows it, with its re-inspection status.

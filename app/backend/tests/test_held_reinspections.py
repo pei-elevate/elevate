@@ -5,6 +5,7 @@ manager see it all along."""
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,6 +26,7 @@ INSPECTION = {"X-User-Id": "inspection"}
 MAINTENANCE = {"X-User-Id": "maintenance"}
 OWNER = {"X-User-Id": "owner"}
 MANAGER = {"X-User-Id": "manager"}
+LISBON = ZoneInfo("Europe/Lisbon")
 
 
 @pytest.fixture(autouse=True)
@@ -252,6 +254,26 @@ def test_the_mark_goes_once_corrected(client: TestClient, requests: Requests):
     )
 
     assert marks(client, OWNER)["2026/0410"] == (False, False)
+
+
+def test_confirming_the_correction_updates_the_reinspection(
+    client: TestClient, db: Session, requests: Requests
+):
+    """The owner's card of the re-inspection loses the mark, so it moves to the top of the
+    dashboard with the new date (ELEV-87). The other requests keep theirs."""
+    before = datetime.now(LISBON).replace(tzinfo=None)
+    client.post(
+        f"/api/inspections/failed/{requests.pending_failure.id}/resolve",
+        json={"correction_notes": "Iluminação reparada."},
+        headers=MAINTENANCE,
+    )
+    after = datetime.now(LISBON).replace(tzinfo=None)
+
+    for request in (requests.held, requests.released, requests.periodic):
+        db.refresh(request)
+    assert before <= requests.held.updated_at <= after
+    assert requests.released.updated_at == requests.released.submitted_at
+    assert requests.periodic.updated_at == requests.periodic.submitted_at
 
 
 def test_the_inspection_company_gets_no_marks(client: TestClient, requests: Requests):

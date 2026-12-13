@@ -119,6 +119,8 @@ def seed_volume(db: Session, count: int, today: date) -> None:
             status=RequestStatus.COMPLETED,
             submitted_at=submitted,
             scheduled_at=submitted + timedelta(days=20),
+            # Completed: last changed with its result, on the day of the inspection.
+            updated_at=submitted + timedelta(days=20),
         )
         db.add(request)
         db.flush()
