@@ -252,6 +252,8 @@ test('o painel do proprietário conta os elevadores da API', async () => {
   assert.match(main(), /Elevadores registados2/);
   assert.match(main(), /A vencer1/);
   assert.match(main(), /01\.05\.0231/);
+  // Sem o aviso de demonstração, que aparecia a todos os proprietários.
+  assert.doesNotMatch(main(), /Inspeção a vencer|Ver aviso/);
 });
 
 test('o painel do proprietário mostra o erro da lista', async () => {

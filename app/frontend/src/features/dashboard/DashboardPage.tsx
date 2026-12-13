@@ -8,10 +8,7 @@ import { RequestCard } from '@/features/dashboard/RequestCard';
 import { useElevatorCounts } from '@/features/elevators/useElevatorCounts';
 import { RecentRequests, RecentRequestsState } from '@/features/inspections/RecentRequests';
 import { UrgentElevators } from '@/features/dashboard/UrgentElevators';
-import { noticeModal } from '@/features/notices/noticeModal';
 import { localToday } from '@/shared/lib/dates';
-import { Banner } from '@/shared/ui/Banner';
-import { Button } from '@/shared/ui/Button';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { Icon } from '@/shared/ui/Icon';
@@ -119,27 +116,6 @@ function OwnerDashboard() {
         title="Painel geral"
         description="Visão geral dos seus elevadores e pedidos de inspeção."
       />
-      <Banner
-        tone="warning"
-        action={
-          <Button
-            className="primary"
-            onClick={() => {
-              const notice = s.elevatorNotices.find((n) => n.id === 'AV-001');
-              const elevator = s.elevators.find((e) => e.id === notice?.elevator);
-              if (notice && elevator) s.setModal(noticeModal(elevator, notice));
-            }}
-          >
-            Ver aviso <Icon name="arrow" />
-          </Button>
-        }
-      >
-        <strong>Inspeção a vencer — 01.05.0079</strong>
-        <p>
-          O certificado termina a 12/12/2026. Consulte o aviso dirigido a si e à sua empresa de
-          manutenção.
-        </p>
-      </Banner>
       <section className="metrics" aria-label="Indicadores">
         <Metric
           label="Elevadores registados"
