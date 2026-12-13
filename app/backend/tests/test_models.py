@@ -284,3 +284,34 @@ def test_one_deadline_follow_up_of_each_type_per_failed_inspection(db):
     db.add(follow_up(NoticeType.REINSPECTION_DEADLINE, date(2026, 12, 27)))
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def test_one_expired_certificate_notice_per_certificate(db):
+    """ELEV-89: the owner is told once that the certificate expired. The follow-up unique index
+    (type, elevator_id, due_date) also covers this type: due_date is the end of the certificate."""
+    from datetime import date
+
+    from sqlalchemy.exc import IntegrityError
+
+    from api.notices.models import Notice, NoticeType
+    from tests.test_inspection_reminders import add_elevator
+
+    elevator = add_elevator(db, "01.05.0003")
+
+    def expired(due: date) -> Notice:
+        return Notice(
+            type=NoticeType.CERTIFICATE_EXPIRED,
+            elevator_id=elevator.id,
+            due_date=due,
+            subject="s",
+            body="b",
+            recipients="r",
+        )
+
+    # Two certificates of the same elevator, years apart.
+    db.add_all([expired(date(2026, 12, 12)), expired(date(2028, 12, 12))])
+    db.flush()
+
+    db.add(expired(date(2026, 12, 12)))
+    with pytest.raises(IntegrityError):
+        db.flush()
