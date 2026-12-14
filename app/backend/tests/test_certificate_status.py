@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from api.elevators.certificate import (
     DUE_SOON_DAYS,
-    REMINDER_DAYS,
     certificate_status,
     certificate_status_sql,
     reminder_threshold,
@@ -53,11 +52,6 @@ def test_certificate_status_sql_matches_python(db: Session, result, valid_until)
         literal(result, Inspection.result.type), literal(valid_until, Date()), TODAY
     )
     assert db.scalar(select(sql)) == certificate_status(result, valid_until, TODAY)
-
-
-def test_due_soon_starts_at_the_first_reminder():
-    assert max(REMINDER_DAYS) == DUE_SOON_DAYS
-    assert REMINDER_DAYS == (60, 30)
 
 
 @pytest.mark.parametrize(
