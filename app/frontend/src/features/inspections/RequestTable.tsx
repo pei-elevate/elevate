@@ -79,7 +79,9 @@ export const requestSkeletonRows = [
     'Inspeção extraordinária',
     'Por agendar',
     null,
-    <SkeletonButton className="primary small">Agendar</SkeletonButton>,
+    <SkeletonButton className="primary" icon>
+      Agendar
+    </SkeletonButton>,
   ),
   sampleRequest(
     '2026/0377',
@@ -87,7 +89,9 @@ export const requestSkeletonRows = [
     'Reinspeção',
     'Agendado',
     ['19/11/2026', '10:00'],
-    <SkeletonButton className="primary small">Agendar</SkeletonButton>,
+    <SkeletonButton className="primary" icon>
+      Submeter resultado
+    </SkeletonButton>,
   ),
   sampleRequest(
     '2026/0341',

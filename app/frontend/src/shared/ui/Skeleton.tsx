@@ -102,14 +102,16 @@ export function SkeletonBadge({ children }: { children: string }) {
 /**
  * Um botão (`Button`) com o texto de exemplo, todo cinzento. É um <button> verdadeiro, para ter a
  * letra e a altura do verdadeiro; só aparece dentro de zonas `inert` (fora do teclado e do leitor
- * de ecrã). `className` como o do botão.
+ * de ecrã). `className` como o do botão; `icon` reserva o lugar do ícone antes do texto.
  */
 export function SkeletonButton({
   children,
   className = '',
+  icon = false,
 }: {
   children: string;
   className?: string;
+  icon?: boolean;
 }) {
   return (
     <button
@@ -117,6 +119,7 @@ export function SkeletonButton({
       tabIndex={-1}
       className={`button bone-solid${className ? ` ${className}` : ''}`}
     >
+      {icon && <span className="bone-icon" />}
       {children}
     </button>
   );
@@ -147,7 +150,6 @@ export function SkeletonTable({
   headers,
   row,
   rows = 5,
-  cellClass = {},
   sortable = false,
   stacked = false,
   even = false,
@@ -155,8 +157,6 @@ export function SkeletonTable({
   headers: Header[];
   row: Record<string, ReactNode> | Record<string, ReactNode>[];
   rows?: number;
-  /** A classe das células de uma coluna, como na verdadeira (ex.: `action-cell`). */
-  cellClass?: Record<string, string>;
   /** A tabela verdadeira tem cabeçalhos ordenáveis (`sort` do DataTable). */
   sortable?: boolean;
   /** Como o `stacked` do DataTable: cartões em ecrãs estreitos, com o título em cada célula. */
@@ -176,9 +176,7 @@ export function SkeletonTable({
       {lines(rows).map((r) => (
         <tr key={`row-${r}`}>
           {labels.map((h) => (
-            <td key={h} className={cellClass[h]}>
-              {samples[r % samples.length][h] ?? <Txt>00/00/0000</Txt>}
-            </td>
+            <td key={h}>{samples[r % samples.length][h] ?? <Txt>00/00/0000</Txt>}</td>
           ))}
         </tr>
       ))}

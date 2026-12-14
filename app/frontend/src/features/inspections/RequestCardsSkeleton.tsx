@@ -22,6 +22,9 @@ export function RequestCardsSkeleton({ count = 2 }: { count?: number }) {
               <p>
                 <Txt>01.05.0112 · Inspeção extraordinária</Txt>
               </p>
+              <small>
+                <Txt>Atualizado a 13/12/2026</Txt>
+              </small>
             </div>
             <SkeletonBadge>Por agendar</SkeletonBadge>
           </div>

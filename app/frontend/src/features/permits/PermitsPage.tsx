@@ -77,7 +77,9 @@ const permitSkeletonRows = [
     'Condomínio Gravito 18',
     'Por validar',
     'Não emitido',
-    <SkeletonButton>Analisar</SkeletonButton>,
+    <SkeletonButton className="primary" icon>
+      Analisar
+    </SkeletonButton>,
   ),
   samplePermit(
     'Rua Cónego Maio 22',
@@ -86,7 +88,9 @@ const permitSkeletonRows = [
     'Por registar',
     'Emitido em 13/12/2026',
     <>
-      <SkeletonButton>Reemitir alerta</SkeletonButton>
+      <SkeletonButton className="primary" icon>
+        Reemitir alerta
+      </SkeletonButton>
       <small>
         <Txt>Pode reemitir a partir de 28/12/2026</Txt>
       </small>
@@ -98,7 +102,9 @@ const permitSkeletonRows = [
     'Condomínio Viseu 30',
     'Por registar',
     'Emitido em 28/09/2026',
-    <SkeletonButton>Reemitir alerta</SkeletonButton>,
+    <SkeletonButton className="primary" icon>
+      Reemitir alerta
+    </SkeletonButton>,
   ),
 ];
 
@@ -126,12 +132,7 @@ export function PermitsTableState({
   if (!permits)
     return (
       <Loading label="A carregar alvarás…">
-        <SkeletonTable
-          headers={headers}
-          row={permitSkeletonRows}
-          rows={PAGE_SIZE}
-          cellClass={{ Ação: 'action-cell' }}
-        />
+        <SkeletonTable headers={headers} row={permitSkeletonRows} rows={PAGE_SIZE} />
       </Loading>
     );
 

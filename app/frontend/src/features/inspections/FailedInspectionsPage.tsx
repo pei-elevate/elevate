@@ -67,7 +67,11 @@ const failedSkeletonRows = [
     Correções: <SkeletonBadge>Não corrigida</SkeletonBadge>,
     Reinspeção: <SkeletonBadge>Por agendar</SkeletonBadge>,
     Relatório: <SkeletonLink>Descarregar relatório</SkeletonLink>,
-    Ação: <SkeletonButton className="primary nowrap">✓ Corrigido</SkeletonButton>,
+    Ação: (
+      <SkeletonButton className="primary nowrap" icon>
+        Corrigido
+      </SkeletonButton>
+    ),
   },
   {
     'Elevador / morada': (

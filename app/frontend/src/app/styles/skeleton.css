@@ -26,11 +26,17 @@
   visibility: hidden;
 }
 
-/* O ícone de um botão de texto (`.text-button .icon`). */
+/* O ícone de um botão de texto (`.text-button .icon`, 16 px) ou de um botão (`Icon`, 20 px). */
 .bone-icon {
   display: inline-block;
+  flex-shrink: 0;
   width: 16px;
   height: 16px;
+}
+
+.button .bone-icon {
+  width: 20px;
+  height: 20px;
 }
 
 @keyframes bone-shine {
