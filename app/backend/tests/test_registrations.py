@@ -127,7 +127,18 @@ def test_lists_the_pending_registrations_with_their_details(
     assert registration["registration_status"] == "pending_approval"
     assert registration["owner"]["nif"] == "900000001"
     assert registration["maintenance_company"]["name"] == "Elevar, Lda."
-    assert registration["permit"]["permit_number"] == "118/2026"
+    assert (registration["postal_code"], registration["parish"]) == (
+        "3810-000",
+        "Glória e Vera Cruz",
+    )
+    assert registration["service_date"] == "2026-10-01"
+    assert registration["permit"] == {
+        "id": pending.permit_id,
+        "permit_number": "118/2026",
+        "permit_date": "2026-10-07",
+        "address": "Rua do Gravito 18",
+        "num_elevators": 1,
+    }
 
 
 def test_filters_by_status(client: TestClient, db: Session, owner: Owner, pending: Elevator):
