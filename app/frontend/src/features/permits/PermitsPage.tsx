@@ -7,6 +7,7 @@ import { formatDate, localToday } from '@/shared/lib/dates';
 import { Badge } from '@/shared/ui/Badge';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
+import { Icon } from '@/shared/ui/Icon';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
@@ -97,7 +98,7 @@ export function PermitsPage() {
             onChange={setTab}
           />
           {urban && (
-            <Button className="add-button" onClick={() => s.go('novo-aviso')}>
+            <Button variant="primary" className="add-button" onClick={() => s.go('novo-aviso')}>
               <span aria-hidden="true">+</span> Registar novo alvará
             </Button>
           )}
@@ -144,9 +145,10 @@ export function PermitsPage() {
                     </td>
                   )}
                   {!urban && (
-                    <td className="action-cell">
+                    <td>
                       {p.status === 'pending' ? (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.go(
                               'validacoes',
@@ -157,15 +159,20 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="search" />
                           Analisar
                         </Button>
                       ) : blockedUntil ? (
                         <>
-                          <Button disabled>Reemitir alerta</Button>
+                          <Button variant="primary" disabled>
+                            <Icon name="bell" />
+                            Reemitir alerta
+                          </Button>
                           <small>Pode reemitir a partir de {formatDate(blockedUntil)}</small>
                         </>
                       ) : alerted ? (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.confirm(
                               'Emitir alerta ao proprietário',
@@ -175,10 +182,12 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="bell" />
                           Reemitir alerta
                         </Button>
                       ) : (
                         <Button
+                          variant="primary"
                           onClick={() =>
                             s.confirm(
                               'Emitir alerta ao proprietário',
@@ -188,6 +197,7 @@ export function PermitsPage() {
                             )
                           }
                         >
+                          <Icon name="bell" />
                           Emitir alerta ao proprietário
                         </Button>
                       )}

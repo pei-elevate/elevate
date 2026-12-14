@@ -107,7 +107,7 @@ export function ResolveCorrection({
         <Button type="button" onClick={() => s.setModal(null)}>
           Cancelar
         </Button>
-        <Button type="submit" className="primary" disabled={saving}>
+        <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'A guardar…' : 'Confirmar correção'}
         </Button>
       </div>

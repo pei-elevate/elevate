@@ -6,7 +6,7 @@ export function RegisterElevatorButton() {
   const s = usePrototype();
 
   return (
-    <Button className="add-button" onClick={() => s.go('registar')}>
+    <Button variant="primary" className="add-button" onClick={() => s.go('registar')}>
       <span aria-hidden="true">+</span> Registar elevador
     </Button>
   );

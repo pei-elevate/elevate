@@ -166,8 +166,6 @@
 
 .panel-heading .add-button {
   margin-right: auto;
-  min-height: 36px;
-  padding: 7px 14px 7px 11px;
 }
 
 .filters .add-button {
@@ -178,9 +176,10 @@
   padding: 0;
 }
 
+/* O «+» é maior que o texto, mas com a altura de linha do texto, para o botão não crescer. */
 .add-button > span {
   font-size: 20px;
-  line-height: 1;
+  line-height: 0.9;
   font-weight: 500;
 }
 

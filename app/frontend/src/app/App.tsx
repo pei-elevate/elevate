@@ -256,7 +256,7 @@ function Interface() {
           <div className="form-actions">
             <Button onClick={s.closeModal}>Cancelar</Button>
             <Button
-              className="primary"
+              variant="primary"
               onClick={() => {
                 s.setModal(null);
                 modal.confirm();
@@ -269,7 +269,7 @@ function Interface() {
           !(modal?.kind === 'content' && modal.bare) && (
             <div className="form-actions">
               <Button
-                className={modal?.kind === 'result' ? 'primary' : undefined}
+                variant={modal?.kind === 'result' ? 'primary' : 'secondary'}
                 onClick={s.closeModal}
               >
                 Fechar

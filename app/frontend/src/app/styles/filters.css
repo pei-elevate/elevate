@@ -38,6 +38,33 @@
   width: 100%;
 }
 
+/* Etiqueta ao lado da caixa, numa barra com separadores e pesquisa (ex.: «Situação» das
+   reprovadas). A caixa mede a opção mais longa, para se ler inteira. */
+.filter-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 8px;
+  color: var(--petrol);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* As opções voltam ao peso normal; só a etiqueta se distingue dos separadores ao lado. */
+.filter-inline select {
+  width: auto;
+  min-width: 0;
+  font-weight: 400;
+}
+
+/* Com um filtro em linha, os controlos da barra alinham pelo centro e não pela base. */
+.filters:has(.filter-inline) {
+  align-items: center;
+}
+
 .panel-heading .filter {
   flex: none;
 }

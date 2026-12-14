@@ -23,10 +23,28 @@ export function SortHeader({
     <th scope="col" aria-sort={direction}>
       <button type="button" className="sort-header" onClick={() => onSort(field)}>
         {label}
-        <span className="sort-indicator" aria-hidden="true">
-          {direction === 'ascending' ? '▲' : direction === 'descending' ? '▼' : '↕'}
-        </span>
+        <SortIndicator />
       </button>
     </th>
+  );
+}
+
+/**
+ * Seta da ordenação: um triângulo para cima e outro para baixo, sempre os dois, para a coluna
+ * não mudar de largura. A cor (no CSS, pelo `aria-sort` do cabeçalho) diz a direção.
+ */
+function SortIndicator() {
+  return (
+    <svg
+      className="sort-indicator"
+      width="12"
+      height="16"
+      viewBox="0 0 12 16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="sort-up" d="M6 1.5 11 7H1z" />
+      <path className="sort-down" d="M6 14.5 1 9h10z" />
+    </svg>
   );
 }
