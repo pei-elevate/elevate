@@ -1,4 +1,5 @@
 import { RequestCard } from '@/features/dashboard/RequestCard';
+import { RequestCardsSkeleton } from '@/features/inspections/RequestCardsSkeleton';
 import { listRequests } from '@/features/inspections/api';
 import type { ListParams } from '@/shared/api/page';
 import { useServerList } from '@/shared/lib/useServerList';
@@ -7,6 +8,7 @@ import { Button } from '@/shared/ui/Button';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { ServerPagination } from '@/shared/ui/Pagination';
+import { Loading, Txt } from '@/shared/ui/Skeleton';
 import { usePrototype } from '@/app/state';
 
 // Só os pedidos por concluir, os que mudaram por último à frente (ELEV-87). A página fica no URL;
@@ -36,7 +38,15 @@ export function OngoingRequestsPage() {
           Não foi possível carregar os pedidos em curso.
         </Banner>
       ) : !list.items ? (
-        <p role="status">A carregar pedidos…</p>
+        // Uma página cheia de cartões e o rodapé, como a lista que vai aparecer (ELEV-93).
+        <Loading label="A carregar pedidos…">
+          <RequestCardsSkeleton count={ongoingOptions.size} />
+          <div className="panel-footer">
+            <span>
+              <Txt>{`${ongoingOptions.size} pedido(s) em curso`}</Txt>
+            </span>
+          </div>
+        </Loading>
       ) : list.items.length ? (
         <div className="request-cards">
           {list.items.map((r) => (
