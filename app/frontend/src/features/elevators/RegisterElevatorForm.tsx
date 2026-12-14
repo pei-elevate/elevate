@@ -11,7 +11,7 @@ import { toRegistrationBody, toRegistrationValues } from '@/features/elevators/r
 import { validateRegistration } from '@/features/elevators/validation';
 import { FormShell } from '@/shared/forms/FormShell';
 import { OwnerAddressFields } from '@/shared/forms/OwnerAddressFields';
-import { useSubmissionForm } from '@/shared/forms/useSubmissionForm';
+import { dateHint, useSubmissionForm } from '@/shared/forms/useSubmissionForm';
 import { localToday } from '@/shared/lib/dates';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
@@ -92,7 +92,7 @@ export function RegisterElevatorForm() {
             <SkeletonFieldsPanel
               title="Elevador"
               fields={[
-                { label: 'Entrada em serviço *', hint: 'Formato DD/MM/YYYY. Até 14/12/2026.' },
+                { label: 'Entrada em serviço *', hint: dateHint(undefined, localToday()) },
                 { label: 'Número DGE' },
               ]}
             />

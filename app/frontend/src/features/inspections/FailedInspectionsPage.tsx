@@ -21,6 +21,7 @@ import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Search } from '@/shared/ui/Search';
 import {
+  expectedRows,
   Loading,
   SkeletonBadge,
   SkeletonButton,
@@ -192,7 +193,11 @@ export function FailedInspectionsPage() {
         {!list.items ? (
           !list.error && (
             <Loading label="A carregar inspeções reprovadas…">
-              <SkeletonTable headers={headers} row={failedSkeletonRows} rows={list.size} />
+              <SkeletonTable
+                headers={headers}
+                row={failedSkeletonRows}
+                rows={expectedRows(undefined, list.page, list.size)}
+              />
             </Loading>
           )
         ) : (

@@ -13,7 +13,14 @@ import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { PAGE_SIZE, Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
-import { Loading, SkeletonBadge, SkeletonButton, SkeletonTable, Txt } from '@/shared/ui/Skeleton';
+import {
+  expectedRows,
+  Loading,
+  SkeletonBadge,
+  SkeletonButton,
+  SkeletonTable,
+  Txt,
+} from '@/shared/ui/Skeleton';
 import { Tabs } from '@/shared/ui/Tabs';
 import { errorResult, successResult, usePrototype } from '@/app/state';
 
@@ -132,7 +139,11 @@ export function PermitsTableState({
   if (!permits)
     return (
       <Loading label="A carregar alvarás…">
-        <SkeletonTable headers={headers} row={permitSkeletonRows} rows={PAGE_SIZE} />
+        <SkeletonTable
+          headers={headers}
+          row={permitSkeletonRows}
+          rows={expectedRows(undefined, 1, PAGE_SIZE)}
+        />
       </Loading>
     );
 

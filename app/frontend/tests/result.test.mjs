@@ -359,3 +359,39 @@ test('um ficheiro .pdf que não é PDF dá erro no campo e não chega à API', a
   await send();
   assert.equal(posts(fetch).length, 0);
 });
+
+/**
+ * A forma de um formulário: os títulos dos painéis, os dados do pedido, os rótulos e as notas dos
+ * campos e os botões do fim, para comparar o esqueleto com o formulário verdadeiro (ELEV-93).
+ */
+function formShape() {
+  const texts = (selector) =>
+    [...document.querySelectorAll(selector)].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+
+  return {
+    sections: texts('main section.panel h2'),
+    terms: texts('main dl dt'),
+    labels: texts('main .field > label, main .field > .field-label'),
+    hints: texts('main .field small, main .field .field-hint'),
+    actions: texts('main .form-actions button'),
+  };
+}
+
+test('o esqueleto do formulário do resultado tem os mesmos painéis, campos, notas e botões', async () => {
+  // Enquanto o pedido não chega, a página mostra o esqueleto.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise(() => {})),
+  );
+  await mount('/resultado/3');
+  const skeleton = formShape();
+  assert.ok(document.querySelector('main .loading-skeleton'), 'mostra o esqueleto');
+  act(() => root.unmount());
+
+  stubApi();
+  await mount('/resultado/3');
+  assert.ok(document.querySelector('main form'));
+
+  // Se alguém mudar o formulário, este teste avisa que o esqueleto também tem de mudar.
+  assert.deepEqual(skeleton, formShape());
+});

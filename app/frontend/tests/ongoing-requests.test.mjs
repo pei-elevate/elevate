@@ -165,8 +165,7 @@ test('diz que está a carregar enquanto a lista não chega', async () => {
   // O leitor de ecrã ouve o texto; os cartões de exemplo do esqueleto ficam escondidos (ELEV-93).
   const status = document.querySelector('main [role="status"]');
   assert.equal(status.querySelector('.sr-only').textContent, 'A carregar pedidos…');
-  assert.equal(status.querySelectorAll('[aria-hidden="true"] .request-card').length, 6);
-  assert.equal(document.querySelectorAll('main .request-card').length, 6);
+  assert.equal(status.querySelectorAll('[aria-hidden="true"] .request-card').length, 5);
 });
 
 test('sem pedidos em curso, diz que não há', async () => {

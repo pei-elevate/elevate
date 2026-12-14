@@ -22,13 +22,19 @@ export function Loading({ label, children }: { label: string; children: ReactNod
 const lines = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 /**
+ * As linhas do esqueleto de uma lista cujo total ainda não se sabe. Nem uma página cheia, que
+ * encolhia muito quando a lista tem poucos itens, nem uma só linha, que crescia muito quando
+ * tem muitos.
+ */
+export const UNKNOWN_ROWS = 5;
+
+/**
  * Quantas linhas terá a página `page` de uma lista de `total` itens, `size` por página: as linhas
  * do esqueleto, para ocupar o mesmo que a lista. Sem lista vazia (tem a linha da mensagem). Sem
- * o total (ainda não se sabe, ou a lista está filtrada), uma página cheia: com os dados de um
- * município, as listas enchem a página.
+ * o total (ainda não se sabe, ou a lista está filtrada), `UNKNOWN_ROWS`.
  */
 export function expectedRows(total: number | null | undefined, page: number, size: number): number {
-  if (total === null || total === undefined) return size;
+  if (total === null || total === undefined) return Math.min(size, UNKNOWN_ROWS);
   return Math.max(1, Math.min(size, total - (page - 1) * size));
 }
 

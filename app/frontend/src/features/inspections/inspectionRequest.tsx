@@ -11,6 +11,8 @@ import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
 import { REQUIRED_NOTE } from '@/shared/forms/FormShell';
+import { localToday } from '@/shared/lib/dates';
+import { dateHint, TIME_HINT } from '@/shared/forms/useSubmissionForm';
 import {
   Loading,
   SkeletonDetail,
@@ -118,9 +120,9 @@ export function RequestLoading({ title, kind }: { title: string; kind: 'schedule
               fields={[
                 {
                   label: 'Data da inspeção *',
-                  hint: 'Formato DD/MM/YYYY. A partir de 14/12/2026.',
+                  hint: dateHint(localToday()),
                 },
-                { label: 'Hora *', hint: 'Formato HH:MM (24 horas).' },
+                { label: 'Hora *', hint: TIME_HINT },
               ]}
             />
             <section className="panel">
@@ -159,11 +161,11 @@ export function RequestLoading({ title, kind }: { title: string; kind: 'schedule
                 { label: 'Resultado da inspeção *' },
                 {
                   label: 'Data de realização *',
-                  hint: 'Formato DD/MM/YYYY. Até 14/12/2026.',
+                  hint: dateHint(undefined, localToday()),
                 },
                 {
                   label: 'Certificado válido até *',
-                  hint: 'Formato DD/MM/YYYY. A partir de 14/12/2026.',
+                  hint: dateHint(localToday()),
                 },
                 {
                   label: 'Não conformidades',

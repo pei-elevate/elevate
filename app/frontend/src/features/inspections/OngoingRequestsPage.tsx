@@ -8,7 +8,7 @@ import { Button } from '@/shared/ui/Button';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { ServerPagination } from '@/shared/ui/Pagination';
-import { Loading, Txt } from '@/shared/ui/Skeleton';
+import { expectedRows, Loading, Txt } from '@/shared/ui/Skeleton';
 import { usePrototype } from '@/app/state';
 
 // Só os pedidos por concluir, os que mudaram por último à frente (ELEV-87). A página fica no URL;
@@ -18,6 +18,7 @@ const ongoingOptions = {
   size: 6,
   allowed: { q: [], status: [] },
 };
+const skeletonCards = expectedRows(undefined, 1, ongoingOptions.size);
 
 /** Os pedidos de inspeção em curso dos elevadores do proprietário, página a página. */
 export function OngoingRequestsPage() {
@@ -38,12 +39,13 @@ export function OngoingRequestsPage() {
           Não foi possível carregar os pedidos em curso.
         </Banner>
       ) : !list.items ? (
-        // Uma página cheia de cartões e o rodapé, como a lista que vai aparecer (ELEV-93).
+        // Os cartões e o rodapé, como a lista que vai aparecer (ELEV-93). Quantos pedidos vêm só se
+        // sabe quando a lista chega.
         <Loading label="A carregar pedidos…">
-          <RequestCardsSkeleton count={ongoingOptions.size} />
+          <RequestCardsSkeleton count={skeletonCards} />
           <div className="panel-footer">
             <span>
-              <Txt>{`${ongoingOptions.size} pedido(s) em curso`}</Txt>
+              <Txt>{`${skeletonCards} pedido(s) em curso`}</Txt>
             </span>
           </div>
         </Loading>

@@ -20,6 +20,24 @@ export type FieldRenderer = (name: string, label: string, options?: FieldOptions
 
 export type SubmissionForm = ReturnType<typeof useSubmissionForm>;
 
+/** A nota de um campo de hora. */
+export const TIME_HINT = 'Formato HH:MM (24 horas).';
+
+/**
+ * A nota de um campo de data: o formato e os limites (`min`, `max`, AAAA-MM-DD). Também a usam os
+ * esqueletos dos formulários, para terem o mesmo texto. Um limite que ainda está a ser escrito
+ * noutro campo não é uma data: fica de fora.
+ */
+export function dateHint(min?: string, max?: string): string {
+  return [
+    'Formato DD/MM/YYYY.',
+    min && isISODate(min) ? `A partir de ${formatDate(min)}.` : '',
+    max && isISODate(max) ? `Até ${formatDate(max)}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /**
  * Estado e comportamento comuns aos formulários: valores, erros, campos, anexo PDF,
  * validação com foco no primeiro campo inválido e gravação simulada.
@@ -54,18 +72,7 @@ export function useSubmissionForm({
   const field: FieldRenderer = (name, label, options = {}) => {
     const date = options.type === 'date';
     const time = options.type === 'time';
-    const hint = date
-      ? [
-          'Formato DD/MM/YYYY.',
-          // Um limite que ainda está a ser escrito noutro campo não é uma data: fica de fora.
-          options.min && isISODate(options.min) ? `A partir de ${formatDate(options.min)}.` : '',
-          options.max && isISODate(options.max) ? `Até ${formatDate(options.max)}.` : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : time
-        ? 'Formato HH:MM (24 horas).'
-        : options.hint;
+    const hint = date ? dateHint(options.min, options.max) : time ? TIME_HINT : options.hint;
     const props = {
       id: name,
       name,

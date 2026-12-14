@@ -114,9 +114,11 @@ test('o valor de um contador: a carregar, falhado, sem nenhum e com valor', () =
 });
 
 test('o esqueleto tem as linhas que a página da lista vai ter', () => {
-  // Sem o total (ainda não se sabe, ou a lista está filtrada): uma página cheia.
-  assert.equal(expectedRows(undefined, 1, 10), 10);
-  assert.equal(expectedRows(null, 1, 10), 10);
+  // Sem o total (ainda não se sabe, ou a lista está filtrada): cinco, ou menos se a página for
+  // mais pequena.
+  assert.equal(expectedRows(undefined, 1, 10), 5);
+  assert.equal(expectedRows(null, 1, 10), 5);
+  assert.equal(expectedRows(undefined, 1, 3), 3);
   // Com o total: as da página pedida, e uma linha (a da mensagem) numa lista vazia.
   assert.equal(expectedRows(4, 1, 5), 4);
   assert.equal(expectedRows(14, 1, 10), 10);

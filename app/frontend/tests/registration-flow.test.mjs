@@ -323,3 +323,38 @@ test('sem ligação ao backend, a correção permite tentar de novo', async () =
 
   await until(() => assert.match(text(), /Corrigir registo/));
 });
+
+/**
+ * A forma de um formulário: os títulos dos painéis, os rótulos e as notas dos campos e os botões
+ * do fim, para comparar o esqueleto com o formulário verdadeiro (ELEV-93).
+ */
+function formShape() {
+  const texts = (selector) =>
+    [...document.querySelectorAll(selector)].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+
+  return {
+    sections: texts('main section.panel h2'),
+    labels: texts('main .field > label, main .field > .field-label'),
+    hints: texts('main .field small, main .field .field-hint'),
+    actions: texts('main .form-actions button'),
+  };
+}
+
+test('o esqueleto da correção tem os mesmos painéis, campos, notas e botões do formulário', async () => {
+  // Enquanto a lista dos registos não chega, a página mostra o esqueleto.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise(() => {})),
+  );
+  await mount('/registar/7');
+  const skeleton = formShape();
+  assert.ok(document.querySelector('main .loading-skeleton'), 'mostra o esqueleto');
+  act(() => root.unmount());
+
+  stubApi({ submitted: [registration(7, 'rejected')] });
+  await mount('/registar/7');
+  await until(() => assert.ok(document.querySelector('main form')));
+
+  // Se alguém mudar o formulário, este teste avisa que o esqueleto também tem de mudar.
+  assert.deepEqual(skeleton, formShape());
+});
