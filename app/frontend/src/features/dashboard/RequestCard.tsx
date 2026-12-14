@@ -19,6 +19,7 @@ export function RequestCard({ request: r }: { request: Request }) {
           <p>
             {r.elevator} · {r.scope}
           </p>
+          {r.updated && <small>Atualizado a {formatDate(r.updated)}</small>}
         </div>
         <Badge>{r.status}</Badge>
         <RequestMarks request={r} />

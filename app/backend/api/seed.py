@@ -262,6 +262,8 @@ def seed(db: Session) -> None:
             status=status,
             submitted_at=submitted,
             scheduled_at=scheduled,
+            # A completed request last changed with its result, on the day of the inspection.
+            updated_at=scheduled if status == RequestStatus.COMPLETED else submitted,
         )
 
     # Failed inspection behind the re-inspection 2026/0362 (failedInspections in the mocks).

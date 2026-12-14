@@ -2,6 +2,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import ForeignKey, Index, String, Text, func
+from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from api.accounts.models import InspectionCompany
@@ -46,6 +47,10 @@ class FailedSubstatus(StrEnum):
     REINSPECTION_FAILED = "reinspection_failed"  # Reinspeção reprovada
 
 
+def _submitted_at(context: DefaultExecutionContext) -> datetime:
+    return context.get_current_parameters()["submitted_at"]
+
+
 class InspectionRequest(Base):
     __tablename__ = "inspection_requests"
     # The latest request and the last inspection of each elevator, looked up once per elevator
@@ -82,6 +87,9 @@ class InspectionRequest(Base):
 
     submitted_at: Mapped[datetime]  # "Registado em" in MyDoc
     scheduled_at: Mapped[datetime | None]  # Date and time of the inspection
+    # The last change the owner follows: arrival, scheduling or result (ELEV-87). Aveiro's
+    # local time, like submitted_at, which it starts as.
+    updated_at: Mapped[datetime] = mapped_column(default=_submitted_at)
 
     elevator: Mapped[Elevator] = relationship()
     inspection_company: Mapped[InspectionCompany] = relationship()

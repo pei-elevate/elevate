@@ -124,6 +124,7 @@ def make_request(
     status: RequestStatus = RequestStatus.AWAITING_SCHEDULING,
     submitted_at: datetime = datetime(2026, 10, 1),
     scheduled_at: datetime | None = None,
+    updated_at: datetime | None = None,
 ) -> InspectionRequest:
     request = InspectionRequest(
         process_number=number,
@@ -135,6 +136,8 @@ def make_request(
         submitted_at=submitted_at,
         scheduled_at=scheduled_at,
     )
+    if updated_at is not None:
+        request.updated_at = updated_at
     db.add(request)
     db.flush()
     return request
@@ -155,6 +158,8 @@ def requests(
             RequestStatus.SCHEDULED,
             datetime(2026, 10, 2),
             datetime(2026, 11, 19, 10, 0),
+            # Scheduled after the other requests arrived.
+            updated_at=datetime(2026, 10, 20, 9, 30),
         ),
         make_request(db, "2026/0377", gravito, company, submitted_at=datetime(2026, 10, 8)),
         make_request(
@@ -388,6 +393,19 @@ def test_requests_sort_by_process_number_desc(client: TestClient, requests):
         "2026/0341",
         "2025/0118",
     ]
+
+
+def test_requests_sort_by_last_update(client: TestClient, requests):
+    """The owner's cards show the requests that changed last first (ELEV-87)."""
+    params = {"sort": "updated_at", "dir": "desc"}
+    response = client.get(URL, headers=MANAGER, params=params)
+
+    assert numbers(response) == ["2026/0341", "2026/0377", "2026/0400", "2025/0118"]
+    assert response.json()["items"][0]["updated_at"] == "2026-10-20T09:30:00"
+
+
+def test_a_new_request_was_last_updated_when_it_was_submitted(db: Session, requests):
+    assert requests[1].updated_at == requests[1].submitted_at
 
 
 def test_requests_unknown_sort_is_422(client: TestClient, requests):

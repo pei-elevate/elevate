@@ -8,6 +8,8 @@ export interface Request {
   scheduled: string;
   result: string;
   performed?: string;
+  // Última alteração do pedido (ELEV-87), com a hora, como `scheduled`.
+  updated?: string;
   report?: string;
   nonconformities?: string;
   // Vindos da API; sem eles, a tabela procura o elevador nos dados de exemplo.

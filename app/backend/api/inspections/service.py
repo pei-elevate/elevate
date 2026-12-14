@@ -192,7 +192,8 @@ def resolve_failed(
     Aveiro's local time, without a time zone.
 
     The owner gets a notice on the elevator, in the same transaction, and an email when they
-    still have to request the re-inspection (the hourly job of the reminders sends it).
+    still have to request the re-inspection (the hourly job of the reminders sends it). A
+    re-inspection already requested counts as updated now (ELEV-87).
     """
     inspection = repository.get_failed_for_update(db, inspection_id)
     if (
@@ -207,6 +208,8 @@ def resolve_failed(
     inspection.failed_status = FailedInspectionStatus.RESOLVED
     inspection.correction_notes = notes
     inspection.resolved_at = now
+    # The re-inspection already requested loses its mark: a change the owner follows.
+    repository.touch_open_reinspections(db, inspection.id, now)
     _tell_the_owner(db, inspection, now)
     db.commit()
     # Read again as the list shows it, with its re-inspection status.
@@ -306,6 +309,7 @@ def schedule_request(
 
     request.scheduled_at = scheduled_at
     request.status = RequestStatus.SCHEDULED
+    request.updated_at = now
     db.commit()
     return request
 
@@ -323,18 +327,19 @@ def submit_result(
     data: ResultIn,
     report: bytes,
     report_name: str | None,
-    today: date,
+    now: datetime,
 ) -> InspectionRequest:
     """Record the verdict and the PDF of a scheduled inspection (Submit Inspection Results).
 
     The request is completed and the inspection enters the elevator's history. A failed one
     starts as action required. Correcting a submitted result is out of scope: a completed
-    request is refused, like one still awaiting scheduling.
+    request is refused, like one still awaiting scheduling. now is Aveiro's local time, without
+    a time zone.
     """
     request = _own_request(db, user, request_id)
     if request.status != RequestStatus.SCHEDULED:
         raise RequestNotCompletable
-    if data.performed_date > today:
+    if data.performed_date > now.date():
         raise PerformedInFuture
     if data.performed_date < request.submitted_at.date():
         raise PerformedBeforeRequest
@@ -359,6 +364,7 @@ def submit_result(
             )
         )
         request.status = RequestStatus.COMPLETED
+        request.updated_at = now
         db.commit()
     except Exception:
         # Without the row, nothing would ever point to the file.

@@ -9,6 +9,7 @@ import { ValidateRegistrationPage } from '@/features/elevators/ValidateRegistrat
 import { FailedInspectionsPage } from '@/features/inspections/FailedInspectionsPage';
 import { InspectionResultForm } from '@/features/inspections/InspectionResultForm';
 import { InspectionsPage } from '@/features/inspections/InspectionsPage';
+import { OngoingRequestsPage } from '@/features/inspections/OngoingRequestsPage';
 import { ScheduleInspectionForm } from '@/features/inspections/ScheduleInspectionForm';
 import { SchedulePage } from '@/features/inspections/SchedulePage';
 import { NewPermitForm } from '@/features/permits/NewPermitForm';
@@ -30,6 +31,8 @@ export function Page() {
   if (p === 'dados') return <ElevatorDataPage />;
 
   if (p === 'avisos' && s.route.role === 'urbanismo') return <PermitsPage />;
+
+  if (p === 'pedidos' && s.route.role === 'proprietario') return <OngoingRequestsPage />;
 
   if (p === 'inspecoes' || p === 'pedidos' || p === 'atribuidas') return <InspectionsPage />;
 

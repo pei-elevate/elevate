@@ -51,6 +51,7 @@ const request = {
   type: 'periodic',
   status: 'scheduled',
   submitted_at: '2026-10-02T09:15:00',
+  updated_at: '2026-10-02T09:15:00',
   scheduled_at: '2026-11-19T10:00:00',
   elevator: {
     id: 7,
@@ -132,10 +133,19 @@ test('listRequests envia só os parâmetros dados (sem open fixo)', async () => 
 test('os pedidos recentes vêm da primeira página, os mais novos primeiro', async () => {
   const fetch = stubFetch(page([request]));
 
-  const items = await listRecentRequests('proprietario');
+  const items = await listRecentRequests('manutencao');
 
   assert.equal(url(fetch), '/api/inspections/requests?dir=desc&size=6&sort=submitted_at');
   assert.equal(items.length, 1);
+});
+
+test('ao proprietário, os pedidos recentes são os que mudaram por último', async () => {
+  const fetch = stubFetch(page([request]));
+
+  const [item] = await listRecentRequests('proprietario');
+
+  assert.equal(url(fetch), '/api/inspections/requests?dir=desc&size=6&sort=updated_at');
+  assert.equal(item.updated_at, '2026-10-02T09:15:00');
 });
 
 test('pedidos atribuídos paginados e um pedido pelo id', async () => {

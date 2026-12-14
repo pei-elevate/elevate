@@ -62,6 +62,7 @@ Path each profile uses to open each page. An empty cell means the profile does n
 | `permits/PermitsPage.tsx` | | | `/avisos` | `/nao-registados` | |
 | `permits/NewPermitForm.tsx` | | | `/novo-aviso` | | |
 | `inspections/InspectionsPage.tsx` | | `/inspecoes` | | `/pedidos` | `/atribuidas` |
+| `inspections/OngoingRequestsPage.tsx` | `/pedidos` | | | | |
 | `inspections/SchedulePage.tsx` | | | | | `/agendar` |
 | `inspections/ScheduleInspectionForm.tsx` | | | | | `/agendar/:id` |
 | `inspections/InspectionResultForm.tsx` | | | | | `/resultado/:id` |

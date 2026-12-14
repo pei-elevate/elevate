@@ -48,6 +48,7 @@ function summary(fields = {}) {
     latest_request: {
       process_number: '2024/0611',
       submitted_at: '2024-10-02T09:15:00',
+      updated_at: '2024-10-02T09:15:00',
       type: 'periodic',
     },
     ...fields,
@@ -91,6 +92,7 @@ const inspections = [
   {
     process_number: '2024/0611',
     submitted_at: '2024-10-02T09:15:00',
+    updated_at: '2024-10-02T09:15:00',
     type: 'periodic',
     inspection_company: { name: 'Inspeave, Lda.' },
     performed_date: '2024-12-14',
@@ -775,6 +777,7 @@ test('a referência num pedido abre a ficha pelo id da API', async () => {
         type: 'reinspection',
         status: 'awaiting_scheduling',
         submitted_at: '2026-10-09T09:00:00',
+        updated_at: '2026-10-09T09:00:00',
         scheduled_at: null,
         elevator: {
           id: 5,

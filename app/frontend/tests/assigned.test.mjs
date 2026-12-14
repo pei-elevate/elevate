@@ -13,6 +13,7 @@ function apiRequest(fields = {}) {
     type: 'periodic',
     status: 'scheduled',
     submitted_at: '2026-10-02T09:15:00',
+    updated_at: '2026-10-02T09:15:00',
     scheduled_at: '2026-11-19T10:00:00',
     elevator: {
       internal_reference: '01.05.0154',
@@ -50,6 +51,7 @@ test('um pedido agendado fica no formato da tabela', () => {
     scheduled: '2026-11-19T10:00',
     result: '',
     performed: undefined,
+    updated: '2026-10-02T09:15',
     address: 'Avenida Lourenço Peixinho 50',
     company: 'Elevar, Lda.',
   });

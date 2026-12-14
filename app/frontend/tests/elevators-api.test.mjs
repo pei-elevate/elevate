@@ -38,6 +38,7 @@ function apiSummary(fields = {}) {
     latest_request: {
       process_number: '2024/0611',
       submitted_at: '2024-10-02T09:15:00',
+      updated_at: '2024-10-02T09:15:00',
       type: 'periodic',
     },
     ...fields,
@@ -117,6 +118,7 @@ test('uma inspeção fica no formato do histórico', () => {
       request_id: 2,
       process_number: '2025/0118',
       submitted_at: '2025-01-14T00:00:00',
+      updated_at: '2025-01-14T00:00:00',
       type: 'reinspection',
       inspection_company: { name: 'Inspeave, Lda.' },
       performed_date: '2025-03-03',

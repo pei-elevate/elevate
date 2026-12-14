@@ -57,6 +57,7 @@ class RequestOut(OrmSchema):
     status: RequestStatus
     submitted_at: datetime
     scheduled_at: datetime | None
+    updated_at: datetime
 
     inspection: InspectionOutcome | None
 

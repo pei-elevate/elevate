@@ -46,6 +46,7 @@ function apiRequest(fields = {}) {
     equipment_type: 'elevator',
     status: 'scheduled',
     submitted_at: '2026-10-02T09:15:00',
+    updated_at: '2026-10-02T09:15:00',
     scheduled_at: '2026-11-19T10:00:00',
     elevator: {
       id: 7,
@@ -91,9 +92,11 @@ function filtered(items, query, field = 'status') {
   );
 }
 
-// O gestor pede cinco; o proprietário, seis.
+// O gestor pede cinco; o proprietário, seis, pela última alteração (ELEV-87); os outros, pela
+// chegada.
 const isRecent = (query) =>
-  query.get('sort') === 'submitted_at' && ['5', '6'].includes(query.get('size'));
+  ['submitted_at', 'updated_at'].includes(query.get('sort')) &&
+  ['5', '6'].includes(query.get('size'));
 
 /**
  * Responde aos pedidos de inspeção com `answer` (lista ou código de erro), aos elevadores com
@@ -339,6 +342,7 @@ const recent = [
     process_number: '2025/0118',
     status: 'completed',
     submitted_at: '2025-01-14T09:00:00',
+    updated_at: '2025-01-14T09:00:00',
     scheduled_at: '2025-03-03T10:00:00',
     inspection: { performed_date: '2025-03-03', result: 'failed' },
   }),
@@ -350,7 +354,7 @@ test('o painel pede os pedidos mais recentes, com os concluídos', async () => {
   await listRecentRequests('proprietario');
 
   const [url, init] = fetch.mock.calls[0];
-  assert.equal(url, '/api/inspections/requests?dir=desc&size=6&sort=submitted_at');
+  assert.equal(url, '/api/inspections/requests?dir=desc&size=6&sort=updated_at');
   assert.equal(init.headers['X-User-Id'], 'seed-owner');
 });
 

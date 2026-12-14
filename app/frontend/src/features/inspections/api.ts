@@ -12,6 +12,8 @@ export interface ApiAssignedRequest {
   status: 'awaiting_scheduling' | 'scheduled' | 'completed';
   submitted_at: string;
   scheduled_at: string | null;
+  // A última alteração: chegada, agendamento ou resultado (ELEV-87).
+  updated_at: string;
   elevator: {
     internal_reference: string | null;
     dge_number: string | null;
@@ -197,11 +199,12 @@ export async function listRequests(
 
 /**
  * Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. O
- * gestor só vê cinco, e só os que ainda não estão concluídos (ELEV-85).
+ * gestor só vê cinco, e só os que ainda não estão concluídos (ELEV-85). Ao proprietário, os que
+ * mudaram por último (ELEV-87); aos outros, os que chegaram por último.
  */
 export async function listRecentRequests(role: Role) {
   const path = withQuery('/inspections/requests', {
-    sort: 'submitted_at',
+    sort: role === 'proprietario' ? 'updated_at' : 'submitted_at',
     dir: 'desc',
     ...(role === 'gestor' ? { size: '5', open: 'true' } : { size: '6' }),
   });
@@ -254,6 +257,7 @@ export function toRequest(r: ApiAssignedRequest): Request {
     scheduled: r.scheduled_at?.slice(0, 16) ?? '',
     result: r.inspection ? results[r.inspection.result] : '',
     performed: r.inspection?.performed_date,
+    updated: r.updated_at.slice(0, 16),
     address: r.elevator.address,
     company: r.elevator.maintenance_company.name,
   };

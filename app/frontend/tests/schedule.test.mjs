@@ -44,6 +44,7 @@ function apiRequest(fields = {}) {
     equipment_type: 'elevator',
     status: 'awaiting_scheduling',
     submitted_at: '2026-10-08T00:00:00',
+    updated_at: '2026-10-08T00:00:00',
     scheduled_at: null,
     elevator: {
       internal_reference: '01.05.0203',
