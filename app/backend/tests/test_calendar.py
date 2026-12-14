@@ -63,14 +63,18 @@ class Town:
         return elevator
 
     def request(
-        self, elevator: Elevator, scheduled: datetime | None, status=RequestStatus.SCHEDULED
+        self,
+        elevator: Elevator,
+        scheduled: datetime | None,
+        status=RequestStatus.SCHEDULED,
+        type=RequestType.PERIODIC,
     ) -> InspectionRequest:
         self.requests += 1
         request = InspectionRequest(
             process_number=f"2026/{self.requests:04}",
             elevator_id=elevator.id,
             inspection_company_id=self.company.id,
-            type=RequestType.PERIODIC,
+            type=type,
             equipment_type=EquipmentType.ELEVATOR,
             status=status,
             submitted_at=datetime(2026, 1, 1),
@@ -115,7 +119,8 @@ def get_month(client: TestClient, year: int, month: int, headers=MANAGER) -> dic
 
 def test_scheduled_inspections_of_the_month(client: TestClient, town: Town):
     elevator = town.elevator("01.05.0001")
-    last = town.request(elevator, datetime(2026, 12, 31, 23, 59))
+    last = town.request(elevator, datetime(2026, 12, 31, 23, 59), type=RequestType.REINSPECTION)
+    middle = town.request(elevator, datetime(2026, 12, 15, 10), type=RequestType.EXTRAORDINARY)
     first = town.request(elevator, datetime(2026, 12, 1))
     town.request(elevator, datetime(2026, 11, 30, 23, 59))
     town.request(elevator, datetime(2027, 1, 1))
@@ -124,7 +129,12 @@ def test_scheduled_inspections_of_the_month(client: TestClient, town: Town):
     town.request(elevator, None, RequestStatus.AWAITING_SCHEDULING)
 
     body = get_month(client, 2026, 12)
-    assert [i["request_id"] for i in body["inspections"]] == [first.id, last.id]
+    assert [i["request_id"] for i in body["inspections"]] == [first.id, middle.id, last.id]
+    assert [i["type"] for i in body["inspections"]] == [
+        "periodic",
+        "extraordinary",
+        "reinspection",
+    ]
     assert body["inspections"][0] == {
         "request_id": first.id,
         "type": "periodic",
@@ -167,8 +177,9 @@ def test_certificates_that_end_in_the_month(client: TestClient, town: Town):
 
 def test_only_the_last_inspection_gives_the_certificate(db: Session, town: Town):
     renewed = town.elevator("01.05.0001")
-    town.certificate(renewed, date(2026, 12, 20), performed=date(2024, 12, 20))
+    # The date of the inspection counts, not the order they were registered in.
     town.certificate(renewed, date(2028, 12, 1), performed=date(2026, 12, 1))
+    town.certificate(renewed, date(2026, 12, 20), performed=date(2024, 12, 20))
     failed = town.elevator("01.05.0002")
     town.certificate(failed, date(2026, 12, 20), performed=date(2024, 12, 20))
     town.certificate(failed, None, date(2026, 12, 2), InspectionResult.FAILED)
@@ -202,9 +213,17 @@ def test_the_year_counts_match_the_months(db: Session, town: Town):
     elevator = town.elevator("01.05.0001")
     town.request(elevator, datetime(2026, 1, 1))
     town.request(elevator, datetime(2026, 12, 31, 18))
+    town.request(elevator, datetime(2026, 12, 30, 18), type=RequestType.EXTRAORDINARY)
+    town.request(elevator, datetime(2026, 12, 29, 18), type=RequestType.REINSPECTION)
     town.request(elevator, datetime(2027, 1, 1))
     for n, end in enumerate(
-        (date(2026, 12, 1), date(2026, 12, 31), date(2025, 12, 31), date(2027, 1, 1))
+        (
+            date(2026, 12, 1),
+            date(2026, 12, 2),
+            date(2026, 12, 31),
+            date(2025, 12, 31),
+            date(2027, 1, 1),
+        )
     ):
         town.certificate(town.elevator(f"02.01.000{n}"), end)
 
@@ -215,8 +234,8 @@ def test_the_year_counts_match_the_months(db: Session, town: Town):
         assert m.scheduled == len(calendar.inspections)
         assert sum(m.certificates.values()) == len(calendar.certificates)
     assert (year[0].scheduled, year[0].certificates) == (1, {})
-    assert year[11].scheduled == 1
-    assert {s.value: n for s, n in year[11].certificates.items()} == {"overdue": 1, "due_soon": 1}
+    assert year[11].scheduled == 3
+    assert {s.value: n for s, n in year[11].certificates.items()} == {"overdue": 2, "due_soon": 1}
 
 
 def test_the_year_endpoint(client: TestClient, town: Town):
