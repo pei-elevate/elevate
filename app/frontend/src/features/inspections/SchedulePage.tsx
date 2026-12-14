@@ -1,5 +1,9 @@
 import { listAssignedRequests } from '@/features/inspections/api';
-import { RequestTable } from '@/features/inspections/RequestTable';
+import {
+  RequestTable,
+  requestSkeletonRows,
+  requestTableHeaders,
+} from '@/features/inspections/RequestTable';
 import type { ListParams } from '@/shared/api/page';
 import { useServerList } from '@/shared/lib/useServerList';
 import { Banner } from '@/shared/ui/Banner';
@@ -7,6 +11,13 @@ import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
+import {
+  expectedRows,
+  Loading,
+  SkeletonPagination,
+  SkeletonTable,
+  SkeletonTotal,
+} from '@/shared/ui/Skeleton';
 import { usePrototype } from '@/app/state';
 
 const options = {
@@ -20,6 +31,8 @@ const options = {
 // pedida outra vez e o pedido agendado já não aparece.
 export function SchedulePage() {
   const s = usePrototype();
+  // Os pedidos por agendar, das contagens do menu, se já chegaram: a forma do esqueleto.
+  const awaiting = s.counts?.assigned.byStatus['Por agendar'];
   const role = s.route.role;
   const list = useServerList(
     (params: ListParams, signal: AbortSignal) => listAssignedRequests(role, params, signal),
@@ -39,7 +52,16 @@ export function SchedulePage() {
       )}
       <Panel>
         {!list.items ? (
-          !list.error && <p role="status">A carregar pedidos…</p>
+          !list.error && (
+            <Loading label="A carregar pedidos…">
+              <SkeletonTable
+                headers={requestTableHeaders(true, true)}
+                row={requestSkeletonRows}
+                rows={expectedRows(awaiting, list.page, list.size)}
+                sortable
+              />
+            </Loading>
+          )
         ) : (
           <RequestTable
             items={list.items}
@@ -53,7 +75,13 @@ export function SchedulePage() {
           />
         )}
         <div className="panel-footer">
-          <span>{list.total} pedido(s)</span>
+          <span>
+            {list.items || list.error ? (
+              `${list.total} pedido(s)`
+            ) : (
+              <SkeletonTotal text={`${awaiting ?? list.size} pedido(s)`} />
+            )}
+          </span>
           <ServerPagination
             page={list.page}
             pages={list.pages}
@@ -61,6 +89,7 @@ export function SchedulePage() {
             total={list.total}
             onChange={list.setPage}
           />
+          {!list.items && !list.error && <SkeletonPagination total={awaiting} size={list.size} />}
         </div>
       </Panel>
     </>

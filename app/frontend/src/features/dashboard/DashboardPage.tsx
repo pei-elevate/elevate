@@ -11,10 +11,11 @@ import { localToday } from '@/shared/lib/dates';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { Icon } from '@/shared/ui/Icon';
-import { Metric } from '@/shared/ui/Metric';
+import { Metric, metricValue } from '@/shared/ui/Metric';
 import { Panel } from '@/shared/ui/Panel';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
+import type { Role } from '@/shared/auth/roles';
 
 export function DashboardPage() {
   const { role } = usePrototype().route;
@@ -50,17 +51,19 @@ function ManagerDashboard() {
   const role = s.route.role;
   const counts = useElevatorCounts(role);
   const { month, setMonth } = useDashboardView();
-  // Os cartões do gestor: o que está pendente hoje, contado no servidor (ELEV-67).
-  const [indicators, setIndicators] = useState<Indicators | null>(null);
+  // Os cartões do gestor: o que está pendente hoje, contado no servidor (ELEV-67). Guardados com
+  // o perfil: `undefined` enquanto carregam, `null` se o pedido falhou.
+  const [saved, setSaved] = useState<{ role: Role; indicators: Indicators | null } | null>(null);
   useEffect(
     () =>
       load(
         () => getIndicators(role),
-        setIndicators,
-        () => setIndicators(null),
+        (indicators) => setSaved({ role, indicators }),
+        () => setSaved({ role, indicators: null }),
       ),
     [role],
   );
+  const indicators = saved?.role === role ? saved.indicators : undefined;
 
   return (
     <>
@@ -71,25 +74,25 @@ function ManagerDashboard() {
       <section className="metrics" aria-label="Indicadores">
         <Metric
           label="Validações pendentes"
-          value={indicators?.pendingValidations ?? '—'}
+          value={metricValue(indicators, (i) => i.pendingValidations)}
           description="Registos para analisar"
           tone="green"
         />
         <Metric
           label="Avisos urgentes"
-          value={indicators?.urgentNotices ?? '—'}
+          value={metricValue(indicators, (i) => i.urgentNotices)}
           description="Prazo nos próximos 30 dias"
           tone="yellow"
         />
         <Metric
           label="Inspeções em atraso"
-          value={indicators?.overdueInspections ?? '—'}
+          value={metricValue(indicators, (i) => i.overdueInspections)}
           description="Certificado caducado"
           tone="red"
         />
         <Metric
           label="Inspeções reprovadas"
-          value={counts?.byStatus.Reprovada ?? 0}
+          value={metricValue(counts, (c) => c.byStatus.Reprovada)}
           description="Necessitam de intervenção"
           tone="red"
         />
@@ -106,7 +109,7 @@ function OwnerDashboard() {
   const s = usePrototype();
   const role = s.route.role;
   const counts = useElevatorCounts(role);
-  const count = (state: string) => counts?.byStatus[state] ?? 0;
+  const count = (state: string) => metricValue(counts, (c) => c.byStatus[state]);
   const { view, month, setView, setMonth } = useDashboardView();
 
   return (
@@ -118,7 +121,7 @@ function OwnerDashboard() {
       <section className="metrics" aria-label="Indicadores">
         <Metric
           label="Elevadores registados"
-          value={counts?.total ?? 0}
+          value={metricValue(counts, (c) => c.total)}
           description="Sob a sua propriedade"
         />
         <Metric
@@ -154,7 +157,7 @@ function OwnerDashboard() {
         {view === 'Calendário' ? (
           <InspectionCalendar role={role} month={month} setMonth={setMonth} />
         ) : (
-          <UrgentElevators role={role} />
+          <UrgentElevators role={role} total={counts?.total} />
         )}
       </Panel>
       {/* Os pedidos de inspeção vêm da API: o estado, a data marcada e o resultado (ELEV-55). */}

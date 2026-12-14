@@ -111,7 +111,8 @@ async function mount(role = 'gestor') {
 const main = () => document.querySelector('main').textContent;
 const buttons = () => [...document.querySelectorAll('main button')];
 const labelled = (label) => buttons().find((b) => b.getAttribute('aria-label') === label);
-const events = () => [...document.querySelectorAll('.calendar-event')];
+// Os eventos verdadeiros: os do esqueleto, enquanto o mês carrega, não contam.
+const events = () => [...document.querySelectorAll('button.calendar-event')];
 const urls = (fetch, path) =>
   fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.split('?')[0] === path);
 

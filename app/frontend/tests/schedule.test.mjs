@@ -240,7 +240,12 @@ test('enquanto carrega, a lista para agendar avisa', async () => {
   await mount('inspecao', '/agendar');
 
   assert.match(main(), /A carregar pedidos/);
-  assert.equal(rows().length, 0);
+  // O esqueleto não conta como linhas de pedidos.
+  const real = [...document.querySelectorAll('main [role="region"] tbody tr')].filter(
+    (tr) => !tr.closest('.loading-skeleton'),
+  );
+  assert.equal(real.length, 0);
+  assert.ok(document.querySelector('main .loading-skeleton [aria-hidden="true"] tbody'));
 });
 
 test('se a API falhar, a lista para agendar deixa tentar de novo', async () => {
@@ -495,4 +500,40 @@ test('os contadores do menu vêm das contagens, sem pedir a lista toda', async (
   // Só a página atual dos por agendar, e nunca os elevadores.
   assert.ok(!urls.some((url) => /size=100/.test(url)));
   assert.ok(!urls.some((url) => url.startsWith('/api/elevators')));
+});
+
+/**
+ * A forma de um formulário: os títulos dos painéis, os dados do pedido, os rótulos e as notas dos
+ * campos e os botões do fim, para comparar o esqueleto com o formulário verdadeiro (ELEV-93).
+ */
+function formShape() {
+  const texts = (selector) =>
+    [...document.querySelectorAll(selector)].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+
+  return {
+    sections: texts('main section.panel h2'),
+    terms: texts('main dl dt'),
+    labels: texts('main .field > label, main .field > .field-label'),
+    hints: texts('main .field small, main .field .field-hint'),
+    actions: texts('main .form-actions button'),
+  };
+}
+
+test('o esqueleto do formulário agendar tem os mesmos painéis, campos, notas e botões', async () => {
+  // Enquanto o pedido não chega, a página mostra o esqueleto.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise(() => {})),
+  );
+  await mount('inspecao', '/agendar/9');
+  const skeleton = formShape();
+  assert.ok(document.querySelector('main .loading-skeleton'), 'mostra o esqueleto');
+  act(() => root.unmount());
+
+  stubApi(() => assigned);
+  await mount('inspecao', '/agendar/9');
+  assert.ok(document.querySelector('main form'));
+
+  // Se alguém mudar o formulário, este teste avisa que o esqueleto também tem de mudar.
+  assert.deepEqual(skeleton, formShape());
 });

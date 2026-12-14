@@ -3,18 +3,22 @@ import { getElevatorCounts, load } from '@/features/elevators/api';
 import type { ElevatorCounts } from '@/features/elevators/api';
 import type { Role } from '@/shared/auth/roles';
 
-/** As contagens de todos os elevadores do perfil, no servidor. null enquanto carregam. */
-export function useElevatorCounts(role: Role) {
-  const [counts, setCounts] = useState<ElevatorCounts | null>(null);
+/**
+ * As contagens de todos os elevadores do perfil, no servidor: `undefined` enquanto carregam e
+ * `null` se o pedido falhou. Guardadas com o perfil, para nunca mostrar as de outro enquanto as
+ * novas carregam.
+ */
+export function useElevatorCounts(role: Role): ElevatorCounts | null | undefined {
+  const [saved, setSaved] = useState<{ role: Role; counts: ElevatorCounts | null } | null>(null);
   useEffect(
     () =>
       load(
         () => getElevatorCounts(role),
-        setCounts,
-        () => setCounts(null),
+        (counts) => setSaved({ role, counts }),
+        () => setSaved({ role, counts: null }),
       ),
     [role],
   );
 
-  return counts;
+  return saved?.role === role ? saved.counts : undefined;
 }

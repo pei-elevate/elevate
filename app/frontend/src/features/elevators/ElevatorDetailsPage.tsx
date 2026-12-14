@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
   getElevator,
@@ -28,27 +29,27 @@ import { successResult, usePrototype } from '@/app/state';
 import { useReportDownload } from '@/features/inspections/useReportDownload';
 import { elevatorKey, useElevatorResource } from '@/features/elevators/useElevatorResource';
 import type { LoadError } from '@/features/elevators/useElevatorResource';
+import { SkeletonBadge, SkeletonLink, SkeletonTableRows, Txt } from '@/shared/ui/Skeleton';
 
-// Linha da tabela enquanto o histórico carrega ou quando falhou.
+// Linhas da tabela enquanto o histórico carrega, ou o aviso quando falhou.
 function HistoryState({
-  colSpan,
+  row,
   error,
   onRetry,
 }: {
-  colSpan: number;
+  /** Uma célula de exemplo por coluna, para o esqueleto. */
+  row: ReactNode[];
   error: LoadError;
   onRetry: () => void;
 }) {
+  if (!error) return <SkeletonTableRows label="A carregar histórico…" row={row} />;
+
   return (
     <tr>
-      <td colSpan={colSpan}>
-        {error ? (
-          <Banner tone="warning" action={<Button onClick={onRetry}>Tentar de novo</Button>}>
-            Não foi possível carregar o histórico.
-          </Banner>
-        ) : (
-          <p role="status">A carregar…</p>
-        )}
+      <td colSpan={row.length}>
+        <Banner tone="warning" action={<Button onClick={onRetry}>Tentar de novo</Button>}>
+          Não foi possível carregar o histórico.
+        </Banner>
       </td>
     </tr>
   );
@@ -75,7 +76,10 @@ export function ElevatorDetailsPage() {
         notFound={key === null || detail.error === 'not_found'}
         error={detail.error}
         onRetry={detail.retry}
+        list={s.origin?.label || listLabel(role)}
         onBack={back}
+        tabs={manager || owner}
+        notice={manager}
       />
     );
 
@@ -146,7 +150,21 @@ export function ElevatorDetailsPage() {
               </tr>
             ))}
             {!inspections.data ? (
-              <HistoryState colSpan={7} error={inspections.error} onRetry={inspections.retry} />
+              <HistoryState
+                row={[
+                  <strong key="entry">
+                    <Txt>2024/0611</Txt>
+                  </strong>,
+                  <Txt key="date">02/10/2024</Txt>,
+                  <Txt key="scope">Inspeção</Txt>,
+                  <Txt key="company">Inspeave, Lda.</Txt>,
+                  <Txt key="performed">14/12/2024</Txt>,
+                  <SkeletonBadge key="result">Aprovada</SkeletonBadge>,
+                  <SkeletonLink key="report">Descarregar relatório</SkeletonLink>,
+                ]}
+                error={inspections.error}
+                onRetry={inspections.retry}
+              />
             ) : (
               !history.length && (
                 <tr>
@@ -185,7 +203,16 @@ export function ElevatorDetailsPage() {
               </tr>
             ))}
             {!apiNotices.data ? (
-              <HistoryState colSpan={4} error={apiNotices.error} onRetry={apiNotices.retry} />
+              <HistoryState
+                row={[
+                  <Txt key="date">14/11/2026</Txt>,
+                  <Txt key="type">Automático</Txt>,
+                  <Txt key="subject">Inspeção periódica a realizar</Txt>,
+                  <SkeletonLink key="letter">Ver ofício</SkeletonLink>,
+                ]}
+                error={apiNotices.error}
+                onRetry={apiNotices.retry}
+              />
             ) : (
               !notices.length && (
                 <tr>

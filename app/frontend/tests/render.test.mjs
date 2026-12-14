@@ -127,7 +127,11 @@ test('alvarás visíveis por perfil e separador', () => {
 
 test('a lista de alvarás mostra o erro de carregamento em vez de uma lista vazia', () => {
   const html = renderToString(
-    createElement(PermitsTableState, { permits: null, error: true, onRetry: () => {} }, 'tabela'),
+    createElement(
+      PermitsTableState,
+      { permits: null, error: true, onRetry: () => {}, headers: ['Estado'] },
+      'tabela',
+    ),
   );
 
   assert.match(html, /Não foi possível carregar os alvarás\./);
@@ -137,25 +141,44 @@ test('a lista de alvarás mostra o erro de carregamento em vez de uma lista vazi
 
 test('a lista de alvarás indica que está a carregar', () => {
   const html = renderToString(
-    createElement(PermitsTableState, { permits: null, error: false, onRetry: () => {} }, 'tabela'),
+    createElement(
+      PermitsTableState,
+      { permits: null, error: false, onRetry: () => {}, headers: ['Edifício / alvará', 'Estado'] },
+      'tabela',
+    ),
   );
 
+  assert.match(html, /role="status"/);
   assert.match(html, /A carregar alvarás…/);
+  // O esqueleto tem as colunas da tabela e fica escondido do leitor de ecrã.
+  assert.match(html, /aria-hidden="true"/);
+  assert.match(html, /Edifício \/ alvará/);
   assert.doesNotMatch(html, /tabela/);
   assert.match(
     renderToString(
-      createElement(PermitsTableState, { permits: [], error: false, onRetry: () => {} }, 'tabela'),
+      createElement(
+        PermitsTableState,
+        { permits: [], error: false, onRetry: () => {}, headers: ['Estado'] },
+        'tabela',
+      ),
     ),
     /tabela/,
   );
 });
 
 test('a lista de elevadores mostra o estado de carregamento e de erro', () => {
-  const loading = renderToString(createElement(ElevatorsState, { error: false, onRetry() {} }));
+  const loading = renderToString(
+    createElement(ElevatorsState, { role: 'gestor', error: false, onRetry() {} }),
+  );
   assert.match(loading, /A carregar elevadores…/);
+  // As colunas do gestor, num esqueleto escondido do leitor de ecrã.
+  assert.match(loading, /aria-hidden="true"/);
+  assert.match(loading, /EMA/);
   assert.doesNotMatch(loading, /Tentar de novo/);
 
-  const failed = renderToString(createElement(ElevatorsState, { error: true, onRetry() {} }));
+  const failed = renderToString(
+    createElement(ElevatorsState, { role: 'gestor', error: true, onRetry() {} }),
+  );
   assert.match(failed, /Não foi possível carregar os elevadores\./);
   assert.match(failed, /Tentar de novo/);
 });

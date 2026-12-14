@@ -1,0 +1,82 @@
+/* Esqueletos de carregamento (ELEV-93): texto, etiquetas e botões de exemplo, cinzentos e com o
+   brilho a passar, com a marcação da página verdadeira para ocuparem o mesmo espaço. */
+
+/* Texto de exemplo: invisível, com a mesma quebra de linha do verdadeiro e uma barra cinzenta
+   em cada linha. */
+.bone-text {
+  color: transparent;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--line) 0%, #eef4f5 40%, var(--line) 80%) 0 0 / 300%
+    100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: bone-shine 1.4s ease-in-out infinite;
+}
+
+/* Etiquetas e botões de exemplo: o mesmo tamanho, todos cinzentos. */
+.bone-solid,
+.bone-solid:hover {
+  color: transparent;
+  background: var(--line);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.bone-solid i {
+  visibility: hidden;
+}
+
+/* O ícone de um botão de texto (`.text-button .icon`, 16 px) ou de um botão (`Icon`, 20 px). */
+.bone-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.button .bone-icon {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes bone-shine {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Com «reduzir movimento», o brilho para: fica só o cinzento. */
+@media (prefers-reduced-motion: reduce) {
+  .bone-text {
+    animation: none;
+  }
+}
+
+/* No lugar da lista de eventos, que já tem a margem do calendário. */
+.calendar-state .calendar-events {
+  margin-top: 0;
+}
+
+/* Nestas colunas, cada filho só ocupa a largura do texto; sem texto, o bloco ficaria sem largura. */
+.loading-skeleton :is(.selection-item, .association, .decision, .field) > * {
+  align-self: stretch;
+}
+
+/* Separadores de exemplo: o mesmo tamanho, cinzentos. */
+.loading-skeleton .tabs button {
+  color: transparent;
+}
+
+.loading-skeleton .tabs button.active {
+  background: var(--line);
+}
+
+/* A largura medida das colunas soma larguras arredondadas e pode passar 1 px do espaço que há:
+   no esqueleto, isso punha uma barra de deslocamento que a tabela dos dados não tem. */
+.loading-skeleton table.fixed-columns {
+  min-width: calc(var(--table-width) - 2px);
+}

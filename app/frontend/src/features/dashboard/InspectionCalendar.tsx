@@ -5,6 +5,8 @@ import { load } from '@/features/elevators/api';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import type { Role } from '@/shared/auth/roles';
+import { CalendarEventsSkeleton } from '@/features/dashboard/CalendarEventsSkeleton';
+import { Loading, Txt } from '@/shared/ui/Skeleton';
 
 /**
  * Calendário do painel, com os eventos vindos da API: os de todo o município para o gestor, os
@@ -46,7 +48,25 @@ export function InspectionCalendar({
             Não foi possível carregar o calendário.
           </Banner>
         ) : (
-          !current.data && <p role="status">A carregar calendário…</p>
+          !current.data && (
+            <Loading label="A carregar calendário…">
+              {/* No lugar da lista: nenhuma na vista dos meses; com muitos eventos, o pedido para
+                  escolher o dia, que é o que aparece antes de escolher um; senão, os eventos. */}
+              {months ? null : dense ? (
+                <ul className="calendar-events">
+                  <li className="calendar-empty">
+                    <div className="empty">
+                      <p>
+                        <Txt>Selecione um dia para ver os eventos.</Txt>
+                      </p>
+                    </div>
+                  </li>
+                </ul>
+              ) : (
+                <CalendarEventsSkeleton />
+              )}
+            </Loading>
+          )
         )
       }
     />

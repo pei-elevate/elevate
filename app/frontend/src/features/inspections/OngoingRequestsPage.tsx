@@ -1,4 +1,5 @@
 import { RequestCard } from '@/features/dashboard/RequestCard';
+import { RequestCardsSkeleton } from '@/features/inspections/RequestCardsSkeleton';
 import { listRequests } from '@/features/inspections/api';
 import type { ListParams } from '@/shared/api/page';
 import { useServerList } from '@/shared/lib/useServerList';
@@ -7,6 +8,7 @@ import { Button } from '@/shared/ui/Button';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
 import { ServerPagination } from '@/shared/ui/Pagination';
+import { expectedRows, Loading, Txt } from '@/shared/ui/Skeleton';
 import { usePrototype } from '@/app/state';
 
 // Só os pedidos por concluir, os que mudaram por último à frente (ELEV-87). A página fica no URL;
@@ -16,6 +18,7 @@ const ongoingOptions = {
   size: 6,
   allowed: { q: [], status: [] },
 };
+const skeletonCards = expectedRows(undefined, 1, ongoingOptions.size);
 
 /** Os pedidos de inspeção em curso dos elevadores do proprietário, página a página. */
 export function OngoingRequestsPage() {
@@ -36,7 +39,16 @@ export function OngoingRequestsPage() {
           Não foi possível carregar os pedidos em curso.
         </Banner>
       ) : !list.items ? (
-        <p role="status">A carregar pedidos…</p>
+        // Os cartões e o rodapé, como a lista que vai aparecer (ELEV-93). Quantos pedidos vêm só se
+        // sabe quando a lista chega.
+        <Loading label="A carregar pedidos…">
+          <RequestCardsSkeleton count={skeletonCards} />
+          <div className="panel-footer">
+            <span>
+              <Txt>{`${skeletonCards} pedido(s) em curso`}</Txt>
+            </span>
+          </div>
+        </Loading>
       ) : list.items.length ? (
         <div className="request-cards">
           {list.items.map((r) => (

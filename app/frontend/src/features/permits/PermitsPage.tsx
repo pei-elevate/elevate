@@ -11,8 +11,16 @@ import { Icon } from '@/shared/ui/Icon';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
-import { Pagination, usePagination } from '@/shared/ui/Pagination';
+import { PAGE_SIZE, Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
+import {
+  expectedRows,
+  Loading,
+  SkeletonBadge,
+  SkeletonButton,
+  SkeletonTable,
+  Txt,
+} from '@/shared/ui/Skeleton';
 import { Tabs } from '@/shared/ui/Tabs';
 import { errorResult, successResult, usePrototype } from '@/app/state';
 
@@ -29,16 +37,97 @@ export function visiblePermits(permits: ApiPermit[], tab: string, urban: boolean
   );
 }
 
+// Uma linha de exemplo para o esqueleto da tabela, com o texto de cada coluna.
+function samplePermit(
+  address: string,
+  counts: string,
+  owner: string,
+  status: string,
+  alert: string,
+  action: ReactNode,
+) {
+  return {
+    'Edifício / alvará': (
+      <>
+        <strong>
+          <Txt>{address}</Txt>
+        </strong>
+        <small>
+          <Txt>Alvará 118/2026</Txt>
+        </small>
+      </>
+    ),
+    'Data do alvará': <Txt>07/10/2026</Txt>,
+    Elevadores: (
+      <>
+        <strong>
+          <Txt>1</Txt>
+        </strong>
+        <small>
+          <Txt>{counts}</Txt>
+        </small>
+      </>
+    ),
+    Proprietário: <Txt>{owner}</Txt>,
+    Estado: <SkeletonBadge>{status}</SkeletonBadge>,
+    Alerta: <Txt>{alert}</Txt>,
+    Ação: action,
+  };
+}
+
+// Linhas de exemplo para o esqueleto, com a variedade típica dos alvarás (proprietários,
+// estados e alertas longos e curtos): as colunas ficam com as larguras que os dados lhes dão.
+const permitSkeletonRows = [
+  samplePermit(
+    'Rua do Gravito 18',
+    '0 por registar · 1 por validar · 0 registados',
+    'Condomínio Gravito 18',
+    'Por validar',
+    'Não emitido',
+    <SkeletonButton className="primary" icon>
+      Analisar
+    </SkeletonButton>,
+  ),
+  samplePermit(
+    'Rua Cónego Maio 22',
+    '1 por registar · 1 por validar · 0 registados',
+    'Condomínio Cónego Maio',
+    'Por registar',
+    'Emitido em 13/12/2026',
+    <>
+      <SkeletonButton className="primary" icon>
+        Reemitir alerta
+      </SkeletonButton>
+      <small>
+        <Txt>Pode reemitir a partir de 28/12/2026</Txt>
+      </small>
+    </>,
+  ),
+  samplePermit(
+    'Rua de Viseu 30',
+    '1 por registar · 0 por validar · 0 registados',
+    'Condomínio Viseu 30',
+    'Por registar',
+    'Emitido em 28/09/2026',
+    <SkeletonButton className="primary" icon>
+      Reemitir alerta
+    </SkeletonButton>,
+  ),
+];
+
 /** Erro ou carregamento da lista de alvarás; com a lista carregada, mostra `children`. */
 export function PermitsTableState({
   permits,
   error,
   onRetry,
+  headers,
   children,
 }: {
   permits: ApiPermit[] | null;
   error: boolean;
   onRetry: () => void;
+  /** As colunas da tabela, para o esqueleto enquanto carrega. */
+  headers: string[];
   children: ReactNode;
 }) {
   if (error)
@@ -47,7 +136,16 @@ export function PermitsTableState({
         Não foi possível carregar os alvarás.
       </Banner>
     );
-  if (!permits) return <p role="status">A carregar alvarás…</p>;
+  if (!permits)
+    return (
+      <Loading label="A carregar alvarás…">
+        <SkeletonTable
+          headers={headers}
+          row={permitSkeletonRows}
+          rows={expectedRows(undefined, 1, PAGE_SIZE)}
+        />
+      </Loading>
+    );
 
   return <>{children}</>;
 }
@@ -58,6 +156,14 @@ export function PermitsPage() {
   const [tab, setTab] = useState('Todos');
   const items = visiblePermits(s.permits ?? [], tab, urban);
   const pages = usePagination(items, { reset: tab });
+  const headers = [
+    'Edifício / alvará',
+    'Data do alvará',
+    'Elevadores',
+    'Proprietário',
+    'Estado',
+    ...(urban ? [] : ['Alerta', 'Ação']),
+  ];
 
   // O email do alerta fica pendente no backend e sai no próximo envio automático.
   async function sendAlert({ id, permit_number }: ApiPermit) {
@@ -103,17 +209,13 @@ export function PermitsPage() {
             </Button>
           )}
         </div>
-        <PermitsTableState permits={s.permits} error={s.permitsError} onRetry={s.reloadPermits}>
-          <DataTable
-            headers={[
-              'Edifício / alvará',
-              'Data do alvará',
-              'Elevadores',
-              'Proprietário',
-              'Estado',
-              ...(urban ? [] : ['Alerta', 'Ação']),
-            ]}
-          >
+        <PermitsTableState
+          permits={s.permits}
+          error={s.permitsError}
+          onRetry={s.reloadPermits}
+          headers={headers}
+        >
+          <DataTable headers={headers}>
             {pages.items.map((p) => {
               const alerted = p.last_alert_at?.slice(0, 10);
               // Ainda dentro do intervalo: não se reemite antes de `alert_allowed_from`.

@@ -13,6 +13,14 @@ import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
 import { errorResult, successResult, usePrototype } from '@/app/state';
+import {
+  Loading,
+  SkeletonBadge,
+  SkeletonButton,
+  SkeletonControl,
+  SkeletonLink,
+  Txt,
+} from '@/shared/ui/Skeleton';
 
 export function ValidateRegistrationPage() {
   const s = usePrototype();
@@ -131,9 +139,9 @@ export function ValidateRegistrationPage() {
           Não foi possível carregar os registos.
         </Banner>
       ) : !pending ? (
-        <Panel>
-          <p role="status">A carregar registos…</p>
-        </Panel>
+        <Loading label="A carregar registos…">
+          <ValidationSkeleton />
+        </Loading>
       ) : !reg ? (
         <Panel>
           <Empty>Todos os registos foram analisados.</Empty>
@@ -249,5 +257,94 @@ export function ValidateRegistrationPage() {
         </div>
       )}
     </>
+  );
+}
+
+// Os registos de exemplo da lista e os dados do escolhido, para o esqueleto: os rótulos de
+// Summary e valores com o comprimento típico, que quebram de linha como os verdadeiros.
+const SAMPLE_ITEMS = [
+  ['Rua do Gravito 18', 'Elevar, Lda.'],
+  ['Rua Cónego Maio 22', 'Ascende, Lda.'],
+];
+const SAMPLE_FIELDS: [string, string][] = [
+  ['Morada', 'Rua do Gravito 18, 3810-000, Aveiro'],
+  ['Freguesia', 'Glória e Vera Cruz'],
+  ['Entidade', 'Condomínio Gravito 18 · NIF 900000007'],
+  ['Contacto do proprietário', 'administracao@exemplo.pt'],
+  ['Empresa de manutenção', 'Elevar, Lda.'],
+  ['Entrada em serviço', '01/10/2026'],
+];
+
+/**
+ * A página a carregar, com a forma da verdadeira: a lista dos registos por validar e o registo
+ * escolhido (o alvará associado, os seis dados, o documento e a decisão), com os textos fixos
+ * verdadeiros e valores de exemplo.
+ */
+export function ValidationSkeleton() {
+  return (
+    <div className="split-panel">
+      <section className="panel selection-list">
+        <div className="panel-heading">
+          <h2>
+            <Txt>Por validar (2)</Txt>
+          </h2>
+        </div>
+        {SAMPLE_ITEMS.map(([address, company]) => (
+          <div className="selection-item" key={address}>
+            <strong>
+              <Txt>{address}</Txt>
+            </strong>
+            <span>
+              <Txt>{company}</Txt>
+            </span>
+          </div>
+        ))}
+      </section>
+      <section className="panel validation-panel">
+        <div className="panel-heading">
+          <h2>
+            <Txt>Rua do Gravito 18</Txt>
+          </h2>
+          <SkeletonBadge>Por validar</SkeletonBadge>
+        </div>
+        <div className="association">
+          <span className="field-label">
+            <Txt>Alvará do Urbanismo associado</Txt>
+          </span>
+          <small>
+            <Txt>Altere a associação se o registo corresponder a outro alvará.</Txt>
+          </small>
+          <SkeletonControl />
+        </div>
+        <dl className="summary">
+          {SAMPLE_FIELDS.map(([label, value]) => (
+            <div key={label}>
+              <dt>
+                <Txt>{label}</Txt>
+              </dt>
+              <dd>
+                <Txt>{value}</Txt>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="inset">
+          <SkeletonLink>contrato-manutencao.pdf</SkeletonLink>
+        </div>
+        <div className="decision">
+          <h3>
+            <Txt>Decisão</Txt>
+          </h3>
+          <span className="field-label">
+            <Txt>Motivo (obrigatório em caso de rejeição)</Txt>
+          </span>
+          <SkeletonControl rows={3} />
+          <div className="form-actions">
+            <SkeletonButton className="danger">Rejeitar</SkeletonButton>
+            <SkeletonButton className="primary">Aprovar e atribuir referência</SkeletonButton>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

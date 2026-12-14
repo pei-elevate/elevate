@@ -1,3 +1,4 @@
+import { MaintenanceRowsSkeleton } from '@/features/inspections/MaintenanceRowsSkeleton';
 import { useEffect, useState } from 'react';
 import { listElevators, load } from '@/features/elevators/api';
 import {
@@ -7,19 +8,31 @@ import {
   requestStatusLabels,
 } from '@/features/inspections/api';
 import type { RequestCounts } from '@/features/inspections/api';
-import { RequestTable } from '@/features/inspections/RequestTable';
+import {
+  RequestTable,
+  requestSkeletonRows,
+  requestTableHeaders,
+} from '@/features/inspections/RequestTable';
 import type { ListParams } from '@/shared/api/page';
 import { formatDate } from '@/shared/lib/dates';
 import { useServerList } from '@/shared/lib/useServerList';
 import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
-import { Metric } from '@/shared/ui/Metric';
+import { Metric, metricValue } from '@/shared/ui/Metric';
 import { ServerPagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { Search } from '@/shared/ui/Search';
 import { Tabs } from '@/shared/ui/Tabs';
 import { usePrototype } from '@/app/state';
+import {
+  expectedRows,
+  Loading,
+  SkeletonPagination,
+  SkeletonTable,
+  SkeletonTotal,
+} from '@/shared/ui/Skeleton';
+import type { Role } from '@/shared/auth/roles';
 
 const sortable = {
   sort: ['process_number', 'submitted_at', 'scheduled_at'],
@@ -69,17 +82,24 @@ export function InspectionsPage() {
     visitOptions,
   );
   // Métricas da empresa de inspeção, sobre todos os pedidos atribuídos (não só a página).
-  const [counts, setCounts] = useState<RequestCounts | null>(null);
+  // Guardadas com o perfil: `undefined` enquanto carregam, `null` se o pedido falhou.
+  const [saved, setSaved] = useState<{ role: Role; counts: RequestCounts | null } | null>(null);
   useEffect(() => {
     if (!assigned) return;
     return load(
       () => getAssignedCounts(role),
-      setCounts,
-      () => setCounts(null),
+      (counts) => setSaved({ role, counts }),
+      () => setSaved({ role, counts: null }),
     );
   }, [role, assigned]);
+  const counts = saved?.role === role ? saved.counts : undefined;
   const query = typeof list.params.q === 'string' ? list.params.q : '';
   const status = labelOf(list.params.status);
+  // Quantos pedidos a lista vai ter, das contagens (as do menu, se já chegaram): as linhas do
+  // esqueleto. Com pesquisa, não se sabe.
+  const known = s.counts?.assigned ?? counts;
+  const expected =
+    !assigned || query ? undefined : status === 'Todos' ? known?.total : known?.byStatus[status];
 
   return (
     <>
@@ -99,7 +119,11 @@ export function InspectionsPage() {
             {deadlines.error ? (
               <p>Não foi possível carregar os prazos.</p>
             ) : (
-              !deadlines.items && <p role="status">A carregar prazos…</p>
+              !deadlines.items && (
+                <Loading label="A carregar prazos…">
+                  <MaintenanceRowsSkeleton count={deadlineOptions.size} kind="deadline" />
+                </Loading>
+              )
             )}
             {deadlines.items?.map((e) => (
               <div className="deadline-row" key={e.id}>
@@ -123,7 +147,11 @@ export function InspectionsPage() {
             />
           </Panel>
           <Panel title="Visitas agendadas">
-            {!visits.items && !visits.error && <p role="status">A carregar visitas…</p>}
+            {!visits.items && !visits.error && (
+              <Loading label="A carregar visitas…">
+                <MaintenanceRowsSkeleton count={visitOptions.size} kind="visit" />
+              </Loading>
+            )}
             {visits.items?.map((r) => (
               <div className="scheduled-visit" key={r.id}>
                 <span className="calendar-day full-date">{formatDate(r.scheduled)}</span>
@@ -160,19 +188,19 @@ export function InspectionsPage() {
         <section className="metrics three">
           <Metric
             label="Por agendar"
-            value={counts?.byStatus['Por agendar'] ?? 0}
+            value={metricValue(counts, (c) => c.byStatus['Por agendar'])}
             description="Definir data e hora"
             tone="yellow"
           />
           <Metric
             label="Agendadas"
-            value={counts?.byStatus.Agendado ?? 0}
+            value={metricValue(counts, (c) => c.byStatus.Agendado)}
             description="A aguardar realização"
             tone="blue"
           />
           <Metric
             label="Concluídas"
-            value={counts?.byStatus.Concluído ?? 0}
+            value={metricValue(counts, (c) => c.byStatus.Concluído)}
             description="Resultados submetidos"
             tone="green"
           />
@@ -197,7 +225,16 @@ export function InspectionsPage() {
           </div>
         )}
         {!list.items ? (
-          !list.error && <p role="status">A carregar pedidos…</p>
+          !list.error && (
+            <Loading label="A carregar pedidos…">
+              <SkeletonTable
+                headers={requestTableHeaders(assigned)}
+                row={requestSkeletonRows}
+                rows={expectedRows(expected, list.page, list.size)}
+                sortable
+              />
+            </Loading>
+          )
         ) : (
           <RequestTable
             items={list.items}
@@ -210,7 +247,13 @@ export function InspectionsPage() {
           />
         )}
         <div className="panel-footer">
-          <span role="status">{list.total} pedido(s)</span>
+          <span role="status">
+            {list.items || list.error ? (
+              `${list.total} pedido(s)`
+            ) : (
+              <SkeletonTotal text={`${expected ?? list.size} pedido(s)`} />
+            )}
+          </span>
           <ServerPagination
             page={list.page}
             pages={list.pages}
@@ -218,6 +261,7 @@ export function InspectionsPage() {
             total={list.total}
             onChange={list.setPage}
           />
+          {!list.items && !list.error && <SkeletonPagination total={expected} size={list.size} />}
         </div>
       </Panel>
     </>

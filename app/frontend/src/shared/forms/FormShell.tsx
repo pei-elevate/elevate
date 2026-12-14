@@ -2,6 +2,9 @@ import type { FormEvent, ReactNode } from 'react';
 import type { SubmissionForm } from '@/shared/forms/useSubmissionForm';
 import { Button } from '@/shared/ui/Button';
 
+/** A nota dos campos obrigatórios, no topo de cada formulário. */
+export const REQUIRED_NOTE = 'Os campos assinalados com * são obrigatórios.';
+
 /** Moldura comum: nota dos obrigatórios, alerta de erros, campos e botões Cancelar/Submeter. */
 export function FormShell({
   form,
@@ -21,7 +24,7 @@ export function FormShell({
   return (
     <div className="form-container">
       <form ref={form.form} noValidate onSubmit={onSubmit} aria-label={title}>
-        <p className="required-note">Os campos assinalados com * são obrigatórios.</p>
+        <p className="required-note">{REQUIRED_NOTE}</p>
         {Object.values(form.errors).some(Boolean) && (
           <div className="form-error" role="alert">
             Não foi possível guardar. Corrija os campos indicados abaixo.
