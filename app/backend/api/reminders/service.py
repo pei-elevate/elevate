@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from api.config import settings
 from api.elevators.certificate import reminder_threshold
 from api.inspections import followup
 from api.notices.models import EmailStatus, Notice, NoticeEmail
@@ -38,6 +39,33 @@ def create_reminders(db: Session, today: date, now: datetime) -> list[Notice]:
             days_before=days_before,
             subject=message.SUBJECT,
             body=message.notice_body(candidate.elevator, candidate.valid_until, days_left),
+            recipients=f"{owner.name} <{owner.email}>",
+            created_at=now,
+        )
+        if notice is None:
+            continue
+        db.add(NoticeEmail(notice_id=notice.id, to_address=owner.email))
+        created.append(notice)
+    db.flush()
+    return created
+
+
+def create_expiry_notices(db: Session, today: date, now: datetime) -> list[Notice]:
+    """Creates the notice, with a pending email to the owner, for each certificate that has just
+    expired without an inspection requested (ELEV-89), and returns the new ones. Certificates
+    that expired up to NOTICE_CATCH_UP_DAYS ago are caught up; running it again creates nothing.
+
+    Not committed: the caller commits, before any email is sent.
+    """
+    created = []
+    for candidate in repository.expired_candidates(db, today, settings.notice_catch_up_days):
+        owner = candidate.owner
+        notice = repository.add_expiry_notice(
+            db,
+            elevator_id=candidate.elevator.id,
+            valid_until=candidate.valid_until,
+            subject=message.EXPIRED_SUBJECT,
+            body=message.expired_body(candidate.elevator, candidate.valid_until),
             recipients=f"{owner.name} <{owner.email}>",
             created_at=now,
         )
@@ -102,9 +130,9 @@ def send_pending_emails(db: Session, sender: EmailSender, now: datetime) -> None
 
 def run_daily(db: Session, sender: EmailSender, today: date, now: datetime) -> None:
     """The daily job: creates the reminders the deadlines call for on `today`, the follow-ups
-    of the failed inspections whose deadline has just ended, and the first missing-registration
-    alerts, and sends their emails. `now` is when it runs; it differs from `today` only when
-    run by hand for another day.
+    of the failed inspections whose deadline has just ended, the first missing-registration
+    alerts and the notices of the certificates that have just expired, and sends their emails.
+    `now` is when it runs; it differs from `today` only when run by hand for another day.
 
     The notices are committed before the first email is sent, so a failure while sending
     never loses a reminder: its email stays pending and the hourly job takes over.
@@ -113,8 +141,11 @@ def run_daily(db: Session, sender: EmailSender, today: date, now: datetime) -> N
     # The deadline follow-up of the failed inspections (ELEV-76), sent with the reminders.
     followups = followup.create_followups(db, today, now)
     alerts = permits_service.create_automatic_alerts(db, today, now)
+    # The certificates that have just expired without an inspection requested (ELEV-89).
+    expired = create_expiry_notices(db, today, now)
     db.commit()
     log.info("%s inspection reminders created", len(created))
     log.info("%s failed inspection follow-ups created", len(followups))
     log.info("%s missing registration alerts created", len(alerts))
+    log.info("%s expired certificate notices created", len(expired))
     send_pending_emails(db, sender, now)

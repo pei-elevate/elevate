@@ -17,6 +17,8 @@ class NoticeType(StrEnum):
     # the maintenance company, the correction is late; to the owner, the deadline has ended.
     CORRECTION_OVERDUE = "correction_overdue"
     REINSPECTION_DEADLINE = "reinspection_deadline"
+    # Automatic, the day after the certificate ends without an inspection requested (ELEV-89).
+    CERTIFICATE_EXPIRED = "certificate_expired"
 
 
 class EmailStatus(StrEnum):
@@ -43,8 +45,8 @@ class Notice(Base):
             unique=True,
             postgresql_where="type = 'inspection_due'",
         ),
-        # One deadline follow-up of each type per failed inspection (its deadline): what keeps
-        # the daily job from repeating it (ELEV-76).
+        # One notice of each type per deadline: the follow-ups of a failed inspection (ELEV-76)
+        # and the expired certificate (ELEV-89). What keeps the daily job from repeating them.
         Index(
             "notices_deadline_follow_up_once",
             "type",

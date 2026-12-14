@@ -10,8 +10,8 @@ is late is told, once:
 
 Each one is told only what is late on their own side, without mentioning the other.
 
-Deadlines of the last 7 days are caught up after a stop; older ones are left to the manager,
-who sees them on «Inspeções reprovadas».
+Deadlines of the last NOTICE_CATCH_UP_DAYS (7) are caught up after a stop; older ones are left to
+the manager, who sees them on «Inspeções reprovadas».
 """
 
 import logging
@@ -21,6 +21,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, joinedload
 
+from api.config import settings
 from api.elevators.models import Elevator
 from api.inspections import followup_message as message
 from api.inspections import repository
@@ -33,9 +34,6 @@ from api.inspections.models import (
 from api.notices.models import Notice, NoticeEmail, NoticeType
 
 log = logging.getLogger(__name__)
-
-# How far back a missed deadline is still told (after the server was stopped for some days).
-CATCH_UP = timedelta(days=7)
 
 
 def create_followups(db: Session, today: date, now: datetime) -> list[Notice]:
@@ -62,7 +60,8 @@ def create_followups(db: Session, today: date, now: datetime) -> list[Notice]:
 
 
 def _candidates(db: Session, today: date) -> list[Inspection]:
-    """The failed inspections whose deadline ended between CATCH_UP ago and yesterday."""
+    """The failed inspections whose deadline ended between NOTICE_CATCH_UP_DAYS ago and
+    yesterday."""
     query = (
         select(Inspection)
         .join(Inspection.request)
@@ -73,7 +72,7 @@ def _candidates(db: Session, today: date) -> list[Inspection]:
         )
         .where(
             Inspection.result == InspectionResult.FAILED,
-            Inspection.correction_deadline >= today - CATCH_UP,
+            Inspection.correction_deadline >= today - timedelta(days=settings.notice_catch_up_days),
             Inspection.correction_deadline < today,
         )
         .order_by(Inspection.correction_deadline, Inspection.id)
