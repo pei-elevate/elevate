@@ -429,6 +429,31 @@ test('as métricas da EMA vêm das contagens', async () => {
   assert.match(main(), /Reprovados3/);
 });
 
+test('se as contagens falharem, as métricas mostram um traço e não 0', async () => {
+  stubApi({ ...api, '/elevators/counts': 500 });
+  await mount('manutencao', '/painel');
+
+  assert.match(main(), /Elevadores—/);
+  assert.match(main(), /A vencer—/);
+  assert.doesNotMatch(main(), /Elevadores0/);
+});
+
+test('enquanto as contagens carregam, as métricas têm um número de exemplo escondido', async () => {
+  // As contagens nunca chegam; o resto responde.
+  const answer = stubApi(api);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url, init) =>
+      String(url).includes('/elevators/counts') ? new Promise(() => {}) : answer(url, init),
+    ),
+  );
+  await mount('manutencao', '/painel');
+
+  const metric = document.querySelector('main .metric strong');
+  assert.equal(metric.querySelector('.sr-only').textContent, 'A carregar…');
+  assert.equal(metric.querySelector('[aria-hidden="true"] .bone-text').textContent, '00');
+});
+
 test('o filtro do ano do processo já não existe, nem por um endereço antigo', async () => {
   const fetch = stubApi(api);
   await mount('gestor', '/cadastro?year=2024&status=failed');

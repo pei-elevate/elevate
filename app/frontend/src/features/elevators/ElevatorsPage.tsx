@@ -17,6 +17,7 @@ import { Panel } from '@/shared/ui/Panel';
 import { Search } from '@/shared/ui/Search';
 import { Select } from '@/shared/ui/Select';
 import { usePrototype } from '@/app/state';
+import { expectedRows, SkeletonPagination, SkeletonTotal } from '@/shared/ui/Skeleton';
 
 const statusOptions = Object.entries(certificateLabels).map(([value, label]) => ({
   value,
@@ -64,6 +65,11 @@ export function ElevatorsPage() {
   }, [role, owner]);
   // Totais do âmbito do perfil, para o rodapé.
   const counts = useElevatorCounts(role);
+  // Sem filtros nem pesquisa, a lista tem todos os elevadores do perfil: a forma do esqueleto.
+  const filtered = Object.entries(params).some(
+    ([key, value]) => !['page', 'sort', 'dir'].includes(key) && !!value,
+  );
+  const expected = filtered ? undefined : counts?.total;
 
   return (
     <>
@@ -137,7 +143,23 @@ export function ElevatorsPage() {
             </div>
           </>
         ) : (
-          <ElevatorsState error={list.error} onRetry={list.reload} />
+          <ElevatorsState
+            role={role}
+            error={list.error}
+            onRetry={list.reload}
+            registry={!owner}
+            rows={expectedRows(expected, list.page, list.size)}
+            sortable
+          />
+        )}
+        {/* O rodapé enquanto carrega: o total e, se houver mais do que uma página, a navegação. */}
+        {!list.items && !list.error && (
+          <div className="panel-footer" aria-hidden="true">
+            <SkeletonTotal
+              text={`${expected ?? list.size} de ${counts?.total ?? list.size} elevadores`}
+            />
+            <SkeletonPagination total={expected} size={list.size} />
+          </div>
         )}
       </Panel>
     </>

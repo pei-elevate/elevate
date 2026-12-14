@@ -17,8 +17,15 @@ import { Banner } from '@/shared/ui/Banner';
 import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
+import { Loading, SkeletonFieldsPanel, SkeletonFormShell, Txt } from '@/shared/ui/Skeleton';
+import { REQUIRED_NOTE } from '@/shared/forms/FormShell';
 
 const title = 'Registar elevador';
+const description = 'Comunicar um novo elevador ao município.';
+// O painel mostra os registos submetidos, com o estado de cada um.
+const parent = 'painel';
+const VALIDATION_NOTE =
+  'Após a submissão, o município valida o registo e atribui uma referência interna ao elevador.';
 
 /** Registo de um elevador novo, ou correção de um registo rejeitado (`registar/<id>`). */
 export function RegisterElevatorForm() {
@@ -36,20 +43,70 @@ export function RegisterElevatorForm() {
     return <RegistrationForm registration={registration} />;
 
   // A correção parte do registo rejeitado, que vem da lista dos registos submetidos.
-  if (s.route.role === 'manutencao' && !s.submittedRegistrations)
+  if (s.route.role === 'manutencao' && !s.submittedRegistrations && s.submittedError)
     return (
       <>
         <Heading title="Corrigir registo" />
-        {s.submittedError ? (
-          <Banner
-            tone="warning"
-            action={<Button onClick={s.reloadSubmittedRegistrations}>Tentar de novo</Button>}
-          >
-            Não foi possível carregar o registo.
-          </Banner>
-        ) : (
-          <p role="status">A carregar registo…</p>
-        )}
+        <Banner
+          tone="warning"
+          action={<Button onClick={s.reloadSubmittedRegistrations}>Tentar de novo</Button>}
+        >
+          Não foi possível carregar o registo.
+        </Banner>
+      </>
+    );
+
+  // Enquanto carrega: o topo verdadeiro e o resto com a forma da página de correção.
+  if (s.route.role === 'manutencao' && !s.submittedRegistrations)
+    return (
+      <>
+        <Heading title="Corrigir registo" description={description} onBack={() => s.back(parent)} />
+        <Loading label="A carregar registo…">
+          <div className="banner warning bone-solid">
+            <span className="banner-symbol">!</span>
+            <div>
+              <Txt>Motivo da rejeição anterior: o NIF não corresponde ao proprietário.</Txt>
+            </div>
+          </div>
+          <Banner>{VALIDATION_NOTE}</Banner>
+          <SkeletonFormShell note={REQUIRED_NOTE} actions={['Cancelar', 'Voltar a submeter']}>
+            <SkeletonFieldsPanel
+              title="Localização"
+              fields={[
+                { label: 'Morada *', wide: true },
+                { label: 'Código postal *' },
+                { label: 'Freguesia *' },
+                { label: 'Edifício / bloco' },
+              ]}
+            />
+            <SkeletonFieldsPanel
+              title="Proprietário"
+              fields={[
+                { label: 'Tipo de proprietário *' },
+                { label: 'Nome do condomínio ou proprietário *' },
+                { label: 'NIF *' },
+                { label: 'Correio eletrónico *' },
+                { label: 'Telefone' },
+              ]}
+            />
+            <SkeletonFieldsPanel
+              title="Elevador"
+              fields={[
+                { label: 'Entrada em serviço *', hint: 'Formato DD/MM/YYYY. Até 14/12/2026.' },
+                { label: 'Número DGE' },
+              ]}
+            />
+            <SkeletonFieldsPanel
+              title="Documentos de suporte"
+              fields={[
+                {
+                  hint: 'Contrato de manutenção ou outros documentos em PDF, até 10 MB.',
+                  control: 'upload',
+                },
+              ]}
+            />
+          </SkeletonFormShell>
+        </Loading>
       </>
     );
 
@@ -71,8 +128,6 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
   // Erro da API que não pertence a nenhum campo (ex.: servidor indisponível).
   const [saveError, setSaveError] = useState('');
   const { values, file, keptDocument, field, upload } = form;
-  // O painel mostra os registos submetidos, com o estado de cada um.
-  const parent = 'painel';
   const back = () => s.go(parent);
 
   function submit(event: FormEvent) {
@@ -124,7 +179,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
     <>
       <Heading
         title={registration ? 'Corrigir registo' : title}
-        description="Comunicar um novo elevador ao município."
+        description={description}
         onBack={s.route.id ? () => s.back(parent) : undefined}
       />
       {registration?.rejected_reason && (
@@ -132,9 +187,7 @@ function RegistrationForm({ registration }: { registration?: ApiRegistration }) 
           <strong>Motivo da rejeição anterior:</strong> {registration.rejected_reason}
         </Banner>
       )}
-      <Banner>
-        Após a submissão, o município valida o registo e atribui uma referência interna ao elevador.
-      </Banner>
+      <Banner>{VALIDATION_NOTE}</Banner>
       {saveError && (
         <div role="alert">
           <Banner tone="warning">{saveError}</Banner>

@@ -57,7 +57,8 @@ export function ScheduleInspectionForm() {
     show(successResult('Inspeção agendada', scheduled, back));
   }
 
-  if (s.route.role === 'inspecao' && loading) return <RequestLoading title={title} />;
+  if (s.route.role === 'inspecao' && loading)
+    return <RequestLoading title={title} kind="schedule" />;
 
   const unavailable = requestUnavailable(
     s.route.role,

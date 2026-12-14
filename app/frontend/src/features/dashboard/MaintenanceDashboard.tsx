@@ -6,7 +6,7 @@ import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { Icon } from '@/shared/ui/Icon';
-import { Metric } from '@/shared/ui/Metric';
+import { Metric, metricValue } from '@/shared/ui/Metric';
 import { Pagination, usePagination } from '@/shared/ui/Pagination';
 import { Panel } from '@/shared/ui/Panel';
 import { usePrototype } from '@/app/state';
@@ -26,13 +26,17 @@ export function MaintenanceDashboard() {
         description="Elevadores abrangidos pelo seu contrato de manutenção."
       />
       <section className="metrics" aria-label="Indicadores">
-        <Metric label="Elevadores" value={counts?.total ?? 0} description="Em manutenção" />
+        <Metric
+          label="Elevadores"
+          value={metricValue(counts, (c) => c.total)}
+          description="Em manutenção"
+        />
         {['A vencer', 'Em atraso', 'Reprovada'].map((st) => (
           <Metric
             key={st}
             tone={st === 'A vencer' ? 'yellow' : 'red'}
             label={st === 'Reprovada' ? 'Reprovados' : st}
-            value={counts?.byStatus[st] ?? 0}
+            value={metricValue(counts, (c) => c.byStatus[st])}
             description={
               st === 'A vencer'
                 ? 'Prazo próximo do fim'
@@ -54,7 +58,7 @@ export function MaintenanceDashboard() {
           </div>
         }
       >
-        <UrgentElevators role={role} />
+        <UrgentElevators role={role} total={counts?.total} />
       </Panel>
       {submitted.length > 0 && (
         <Panel title="Registos submetidos">

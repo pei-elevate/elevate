@@ -233,7 +233,12 @@ test('enquanto carrega, a tabela avisa', async () => {
     /A carregar inspeções reprovadas/.test(e.textContent),
   );
   assert.ok(loading, 'há um aviso de carregamento');
-  assert.equal(document.querySelector('main tbody'), null);
+  // Só o esqueleto: a tabela verdadeira (a região com scroll) ainda não existe.
+  assert.ok(document.querySelector('main .loading-skeleton tbody'));
+  const real = [...document.querySelectorAll('main [role="region"] tbody')].filter(
+    (body) => !body.closest('.loading-skeleton'),
+  );
+  assert.equal(real.length, 0);
 });
 
 test('se a API falhar, a página avisa e deixa tentar de novo', async () => {

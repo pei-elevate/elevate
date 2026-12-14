@@ -65,7 +65,7 @@ export function InspectionResultForm() {
     show(successResult('Resultado submetido', submitted, back));
   }
 
-  if (s.route.role === 'inspecao' && loading) return <RequestLoading title={title} />;
+  if (s.route.role === 'inspecao' && loading) return <RequestLoading title={title} kind="result" />;
 
   const unavailable = requestUnavailable(
     s.route.role,

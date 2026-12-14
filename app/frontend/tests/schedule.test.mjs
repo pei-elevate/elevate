@@ -240,7 +240,12 @@ test('enquanto carrega, a lista para agendar avisa', async () => {
   await mount('inspecao', '/agendar');
 
   assert.match(main(), /A carregar pedidos/);
-  assert.equal(rows().length, 0);
+  // O esqueleto não conta como linhas de pedidos.
+  const real = [...document.querySelectorAll('main [role="region"] tbody tr')].filter(
+    (tr) => !tr.closest('.loading-skeleton'),
+  );
+  assert.equal(real.length, 0);
+  assert.ok(document.querySelector('main .loading-skeleton [aria-hidden="true"] tbody'));
 });
 
 test('se a API falhar, a lista para agendar deixa tentar de novo', async () => {

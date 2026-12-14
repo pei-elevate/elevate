@@ -10,6 +10,15 @@ import { Button } from '@/shared/ui/Button';
 import { Heading } from '@/shared/ui/Heading';
 import { Panel } from '@/shared/ui/Panel';
 import { Summary } from '@/shared/ui/Summary';
+import { REQUIRED_NOTE } from '@/shared/forms/FormShell';
+import {
+  Loading,
+  SkeletonDetail,
+  SkeletonFieldsPanel,
+  SkeletonFormShell,
+  SkeletonHeading,
+  Txt,
+} from '@/shared/ui/Skeleton';
 
 /**
  * Pedido atribuído à empresa de inspeção indicado no endereço (pelo id da API), pedido ao
@@ -75,12 +84,108 @@ export function requestUnavailable(
   return null;
 }
 
-/** Enquanto o pedido não chega da API, comum ao agendamento e ao resultado. */
-export function RequestLoading({ title }: { title: string }) {
+// Os dados do pedido no esqueleto: os rótulos de RequestSummary e valores de exemplo.
+const SUMMARY_SAMPLE: [string, string][] = [
+  ['N.º de processo', '2026/0369'],
+  ['Referência interna', '01.05.0247'],
+  ['N.º DGE', 'DGE-10247'],
+  ['Morada', 'Rua Direita 64'],
+  ['Âmbito', 'Inspeção'],
+  ['Empresa de manutenção', 'Ascende, Lda.'],
+];
+
+/**
+ * Enquanto o pedido não chega da API, comum ao agendamento e ao resultado: o topo com o título
+ * verdadeiro e o formulário em blocos, com os rótulos e as notas verdadeiros e a forma do que vai
+ * aparecer (`kind`).
+ */
+export function RequestLoading({ title, kind }: { title: string; kind: 'schedule' | 'result' }) {
   return (
     <>
-      <Heading title={title} />
-      <p role="status">A carregar pedido…</p>
+      <SkeletonHeading
+        crumbs={[kind === 'schedule' ? 'Agendar inspeções' : 'Inspeções atribuídas', '01.05.0247']}
+        title={title}
+        status={kind === 'schedule' ? 'Por agendar' : 'Agendado'}
+        description="Processo n.º 2026/0369"
+        actions={[{ label: '← Voltar' }]}
+      />
+      <Loading label="A carregar pedido…">
+        {kind === 'schedule' ? (
+          <SkeletonFormShell note={REQUIRED_NOTE} actions={['Cancelar', 'Confirmar agendamento']}>
+            <SkeletonDetail title="Dados do pedido" items={SUMMARY_SAMPLE} />
+            <SkeletonFieldsPanel
+              title="Data e hora"
+              fields={[
+                {
+                  label: 'Data da inspeção *',
+                  hint: 'Formato DD/MM/YYYY. A partir de 14/12/2026.',
+                },
+                { label: 'Hora *', hint: 'Formato HH:MM (24 horas).' },
+              ]}
+            />
+            <section className="panel">
+              <div className="panel-heading">
+                <h2>
+                  <Txt>Destinatários do agendamento</Txt>
+                </h2>
+              </div>
+              <ul className="check-list">
+                <li>
+                  <Txt>Câmara Municipal de Aveiro</Txt>
+                </li>
+                <li>
+                  <Txt>Ascende, Lda. — manutenção</Txt>
+                </li>
+                <li>
+                  <Txt>Proprietário do elevador</Txt>
+                </li>
+              </ul>
+              <p className="muted inset">
+                <Txt>
+                  A data fica visível nos perfis destes destinatários. Não são enviados emails.
+                </Txt>
+              </p>
+            </section>
+          </SkeletonFormShell>
+        ) : (
+          <SkeletonFormShell note={REQUIRED_NOTE} actions={['Cancelar', 'Submeter resultado']}>
+            <SkeletonDetail
+              title="Dados do pedido"
+              items={[...SUMMARY_SAMPLE, ['Agendada para', '19/11/2026 · 10:00']]}
+            />
+            <SkeletonFieldsPanel
+              title="Resultado"
+              fields={[
+                { label: 'Resultado da inspeção *' },
+                {
+                  label: 'Data de realização *',
+                  hint: 'Formato DD/MM/YYYY. Até 14/12/2026.',
+                },
+                {
+                  label: 'Certificado válido até *',
+                  hint: 'Formato DD/MM/YYYY. A partir de 14/12/2026.',
+                },
+                {
+                  label: 'Não conformidades',
+                  hint: 'Obrigatório em caso de reprovação. Uma não conformidade por linha.',
+                  control: 'textarea',
+                  wide: true,
+                },
+              ]}
+            />
+            <SkeletonFieldsPanel
+              title="Relatório"
+              fields={[
+                {
+                  label: 'Relatório ou certificado da inspeção *',
+                  hint: 'Relatório ou certificado assinado em PDF, até 10 MB.',
+                  control: 'upload',
+                },
+              ]}
+            />
+          </SkeletonFormShell>
+        )}
+      </Loading>
     </>
   );
 }

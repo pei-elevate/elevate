@@ -28,7 +28,9 @@ export function ElevatorDataPage() {
         notFound={key === null || detail.error === 'not_found'}
         error={detail.error}
         onRetry={detail.retry}
+        list={s.origin?.label || listLabel(role)}
         onBack={() => s.go(listPage(role))}
+        page="data"
       />
     );
 

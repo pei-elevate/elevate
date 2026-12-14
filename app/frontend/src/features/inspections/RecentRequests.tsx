@@ -8,6 +8,8 @@ import { Icon } from '@/shared/ui/Icon';
 import { Panel } from '@/shared/ui/Panel';
 import { usePrototype } from '@/app/state';
 import { RequestMarks } from '@/features/inspections/RequestMarks';
+import { RequestCardsSkeleton } from '@/features/inspections/RequestCardsSkeleton';
+import { Loading } from '@/shared/ui/Skeleton';
 
 /**
  * Pedidos de inspeção por concluir mais recentes, no painel do gestor (ELEV-55, ELEV-85): o
@@ -82,6 +84,8 @@ export function RecentRequestsState() {
       Não foi possível carregar os pedidos de inspeção.
     </Banner>
   ) : (
-    <p role="status">A carregar pedidos…</p>
+    <Loading label="A carregar pedidos…">
+      <RequestCardsSkeleton count={2} />
+    </Loading>
   );
 }
