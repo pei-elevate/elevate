@@ -45,6 +45,10 @@ class PerformedInFuture(Exception):
     """The inspection cannot have been performed after today."""
 
 
+class PerformedBeforeRequest(Exception):
+    """The inspection cannot have been performed before the day it was requested."""
+
+
 class FailedNotFound(Exception):
     """No such failed inspection, or it is of an elevator another company maintains."""
 
@@ -332,6 +336,8 @@ def submit_result(
         raise RequestNotCompletable
     if data.performed_date > today:
         raise PerformedInFuture
+    if data.performed_date < request.submitted_at.date():
+        raise PerformedBeforeRequest
     reports.check(report, report_name)
 
     stored = reports.save(report)

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from api.accounts.models import User, UserRole
+from api.accounts.models import Owner, User, UserRole
 from api.config import settings
 from api.elevators.models import RegistrationStatus
 from api.notices.models import EmailStatus, Notice, NoticeEmail, NoticeType
@@ -99,12 +99,29 @@ def test_running_the_job_twice_creates_one_alert(db: Session):
     assert len(db.scalars(select(Notice)).all()) == 1
 
 
-def test_pending_and_registered_permits_get_no_automatic_alert(db: Session):
+def test_only_permits_with_missing_elevators_get_the_automatic_alert(db: Session):
     pending = add_permit(db, "097/2026")
     add_linked_elevator(db, pending, RegistrationStatus.PENDING_APPROVAL)
     registered = add_permit(db, "098/2026")
     add_linked_elevator(db, registered, RegistrationStatus.APPROVED)
-    assert service.create_automatic_alerts(db, TODAY, NOW) == []
+    unregistered = add_permit(db, "099/2026")
+    rejected = add_permit(db, "100/2026")
+    add_linked_elevator(db, rejected, RegistrationStatus.REJECTED)
+    for permit, email in [(unregistered, "unregistered@ex.pt"), (rejected, "rejected@ex.pt")]:
+        db.get_one(Owner, permit.owner_id).email = email
+    db.flush()
+
+    service.create_automatic_alerts(db, TODAY, NOW)
+
+    sent = db.execute(
+        select(Notice.permit_id, NoticeEmail.to_address)
+        .join(NoticeEmail, NoticeEmail.notice_id == Notice.id)
+        .order_by(Notice.permit_id)
+    )
+    assert [tuple(row) for row in sent] == [
+        (unregistered.id, "unregistered@ex.pt"),
+        (rejected.id, "rejected@ex.pt"),
+    ]
 
 
 def test_first_alert_days_come_from_the_settings(db: Session, monkeypatch):

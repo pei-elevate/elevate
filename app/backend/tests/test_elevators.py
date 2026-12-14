@@ -216,14 +216,6 @@ def test_manager_sees_all_approved(client: TestClient, world: World):
     ]
 
 
-def test_user_without_entity_sees_nothing(client: TestClient, db: Session, world: World):
-    db.add(User(external_id="lost", name="lost", email="lost@ex.pt", role=UserRole.OWNER))
-    db.flush()
-    page = client.get(URL, headers={"X-User-Id": "lost"}).json()
-    assert page["items"] == []
-    assert page["total"] == 0
-
-
 @pytest.mark.parametrize("user", ["urban", "inspection"])
 def test_other_roles_are_forbidden(client: TestClient, world: World, user):
     assert client.get(URL, headers={"X-User-Id": user}).status_code == 403
@@ -264,6 +256,9 @@ def test_status_uses_latest_inspection(
     summary = by_reference(client.get(URL, headers=OWNER_A), "01.05.0079")
     assert summary["certificate_status"] == "due_soon"
     assert summary["valid_until"] == valid_until.isoformat()
+    # The filter picks the last inspection in its own query.
+    response = client.get(URL, params={"status": "due_soon"}, headers=OWNER_A)
+    assert references(response) == ["01.05.0079"]
 
 
 def test_same_day_inspections_use_highest_id(
@@ -279,6 +274,8 @@ def test_same_day_inspections_use_highest_id(
     summary = by_reference(client.get(URL, headers=OWNER_A), "01.05.0079")
     assert summary["certificate_status"] == "failed"
     assert summary["valid_until"] is None
+    response = client.get(URL, params={"status": "failed"}, headers=OWNER_A)
+    assert references(response) == ["01.05.0079"]
 
 
 def test_without_inspections_is_not_inspected(client: TestClient, world: World):
@@ -319,6 +316,8 @@ def test_latest_request_is_most_recent_in_any_status(
         "type": "reinspection",
     }
     assert summary["certificate_status"] == "valid"
+    response = client.get(URL, params={"q": "2026/0341"}, headers=OWNER_A)
+    assert references(response) == ["01.05.0079"]
 
 
 def test_inspection_company_is_the_one_in_force(
@@ -717,6 +716,8 @@ def test_filter_by_parish_and_company(client: TestClient, db: Session, world: Wo
     assert references(client.get(URL, params={"company": company}, headers=MANAGER)) == [
         "01.05.0247"
     ]
+    both = {"parish": "Esgueira", "company": company}
+    assert references(client.get(URL, params=both, headers=MANAGER)) == []
 
 
 def test_sort_by_valid_until_desc_puts_uninspected_last(
@@ -923,8 +924,11 @@ def test_listing_joins_inspections_and_requests_only_when_used():
     assert "last_inspection" in by_validity
 
 
-def test_owner_without_owner_record_sees_nothing(client: TestClient, db: Session, world: World):
-    db.add(User(role=UserRole.OWNER, external_id="unlinked", name="u", email="unlinked@ex.pt"))
+@pytest.mark.parametrize("role", [UserRole.OWNER, UserRole.MAINTENANCE])
+def test_user_without_owner_or_company_sees_nothing(
+    client: TestClient, db: Session, world: World, role
+):
+    db.add(User(role=role, external_id="unlinked", name="u", email="unlinked@ex.pt"))
     db.flush()
     headers = {"X-User-Id": "unlinked"}
     assert page_of(client.get(URL, headers=headers))["total"] == 0

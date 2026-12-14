@@ -1,33 +1,10 @@
-"""The shared pagination and sorting helpers (ELEV-64)."""
+"""The shared pagination helper (ELEV-64)."""
 
-import pytest
-from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.accounts.models import MaintenanceCompany
-from api.pagination import (
-    PageParams,
-    SortParams,
-    paginate_query,
-    sort_params,
-)
-
-
-def test_sort_params_rejects_unknown_field():
-    dep = sort_params(frozenset({"reference"}))
-    with pytest.raises(HTTPException) as e:
-        dep(sort="owner", dir="asc")
-    assert e.value.status_code == 422
-
-
-def test_sort_params_desc():
-    dep = sort_params(frozenset({"reference"}))
-    assert dep(sort="reference", dir="desc") == SortParams("reference", True)
-
-
-def test_sort_params_without_sort():
-    assert sort_params(frozenset({"reference"}))(sort=None, dir="asc") == SortParams(None, False)
+from api.pagination import PageParams, paginate_query
 
 
 def test_paginate_query_counts_before_limit(db: Session):

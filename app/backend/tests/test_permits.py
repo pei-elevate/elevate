@@ -10,7 +10,7 @@ from api.config import settings
 from api.elevators.models import Elevator, RegistrationStatus
 from api.inspections.schemas import LOCAL_TIME
 from api.notices.models import EmailStatus, Notice, NoticeEmail, NoticeType
-from api.permits import service
+from api.permits import repository, service
 from api.permits.models import Permit
 from api.permits.service import permit_counts
 
@@ -201,9 +201,10 @@ def test_creates_a_permit_waiting_for_registration(client: TestClient, db: Sessi
     urban = add_user(db, UserRole.URBAN_PLANNING)
     manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
 
-    response = client.post("/api/permits", headers=urban, json=BODY)
+    response = client.post("/api/permits", headers=urban, json=BODY | {"owner_phone": "912345678"})
 
     assert response.status_code == 201
+    db.rollback()  # only what the endpoint committed is left
     body = response.json()
     assert (body["status"], body["missing"], body["registered"], body["pending"]) == (
         "missing",
@@ -217,8 +218,15 @@ def test_creates_a_permit_waiting_for_registration(client: TestClient, db: Sessi
     creator = db.query(User).filter_by(role=UserRole.URBAN_PLANNING).one()
     assert permit.created_by == creator.id
     assert permit.maintenance_company_id is None
+    assert (permit.permit_date, permit.num_elevators) == (date(2026, 11, 2), 2)
+    assert (permit.address, permit.postal_code, permit.parish) == (
+        "Rua Nova 1",
+        "3800-100",
+        "Esgueira",
+    )
     owner = db.get(Owner, permit.owner_id)
-    assert (owner.type, owner.email, owner.phone) == (None, "rua.nova@ex.pt", None)
+    assert (owner.name, owner.nif) == ("Condomínio Rua Nova", "900000099")
+    assert (owner.type, owner.email, owner.phone) == (None, "rua.nova@ex.pt", "912345678")
     listed = client.get("/api/permits", headers=manager).json()
     assert [p["permit_number"] for p in listed] == ["200/2026"]
 
@@ -240,6 +248,27 @@ def test_reuses_the_owner_with_the_same_nif_without_changing_it(client: TestClie
     assert db.scalar(select(func.count()).select_from(Owner).where(Owner.nif == "900000099")) == 1
     db.refresh(existing)
     assert (existing.name, existing.email, existing.phone) == ("Nome antigo", "antigo@ex.pt", None)
+    permit = db.scalar(select(Permit).where(Permit.permit_number == "200/2026"))
+    assert permit.owner_id == existing.id
+
+
+def test_reuses_an_owner_created_by_another_request_meanwhile(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+):
+    urban = add_user(db, UserRole.URBAN_PLANNING)
+    existing = Owner(name="Condomínio Rua Nova", nif="900000099", email="rua.nova@ex.pt")
+    db.add(existing)
+    db.flush()
+    # The first search runs before the other request commits, so it finds nothing.
+    search = repository.get_owner_by_nif
+    results = iter([None])
+    monkeypatch.setattr(
+        repository, "get_owner_by_nif", lambda db, nif: next(results, search(db, nif))
+    )
+
+    response = client.post("/api/permits", headers=urban, json=BODY)
+
+    assert response.status_code == 201
     permit = db.scalar(select(Permit).where(Permit.permit_number == "200/2026"))
     assert permit.owner_id == existing.id
 
@@ -312,9 +341,12 @@ def _manager(db: Session) -> User:
 
 def test_manager_alerts_the_owner(client: TestClient, db: Session):
     manager = add_user(db, UserRole.MUNICIPAL_MANAGER)
-    permit = add_permit(db, "097/2026")
+    permit = add_permit(db, "097/2026", num_elevators=3)
+    add_linked_elevator(db, permit, RegistrationStatus.APPROVED)
+    add_linked_elevator(db, permit, RegistrationStatus.PENDING_APPROVAL)
     response = client.post(f"/api/permits/{permit.id}/alerts", headers=manager)
     assert response.status_code == 201
+    db.rollback()  # only what the endpoint committed is left
     body = response.json()
     assert body["last_alert_at"] is not None
     assert body["alert_allowed_from"] == str(
@@ -328,6 +360,8 @@ def test_manager_alerts_the_owner(client: TestClient, db: Session):
     )
     assert notice.sent_by == db.query(User).filter_by(role=UserRole.MUNICIPAL_MANAGER).one().id
     assert notice.recipients == "Condomínio Viseu 30 <a@ex.pt>"
+    assert "prevê 3 elevadores em" in notice.body
+    assert "falta registar 1 elevador no" in notice.body
     email = db.scalars(select(NoticeEmail)).one()
     assert (email.notice_id, email.to_address, email.status) == (
         notice.id,

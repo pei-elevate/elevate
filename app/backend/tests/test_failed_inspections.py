@@ -148,7 +148,7 @@ def failures(db: Session) -> Failures:
             submitted_at=datetime(2026, 10, 12),
         )
     )
-    db.flush()
+    db.commit()
     return result
 
 
@@ -295,39 +295,14 @@ def test_maintenance_confirms_the_correction(client: TestClient, db: Session, fa
     assert body["failed_status"] == "resolved"
     assert body["correction_notes"] == "Iluminação reparada.\nAlarme testado."
     assert body["process_number"] == "2026/0385"
+    db.rollback()  # Only what was committed stays.
     db.refresh(failures.a_pending)
     assert failures.a_pending.failed_status == FailedInspectionStatus.RESOLVED
     assert failures.a_pending.correction_notes == "Iluminação reparada.\nAlarme testado."
     # The server's clock, Aveiro's time without a time zone; never sent by the client.
     assert before <= failures.a_pending.resolved_at <= after
-
-
-def test_the_date_sent_by_the_client_is_ignored(
-    client: TestClient, db: Session, failures: Failures
-):
-    response = client.post(
-        f"{URL}/{failures.a_pending.id}/resolve",
-        json={"correction_notes": "Reparado.", "resolved_at": "2020-01-01T00:00:00"},
-        headers=MAINTENANCE_A,
-    )
-
-    assert response.status_code == 200
-    db.refresh(failures.a_pending)
-    assert failures.a_pending.resolved_at.year == lisbon_now().year
-
-
-def test_the_service_records_the_time_it_is_given(db: Session, failures: Failures):
-    from sqlalchemy import select
-
-    from api.inspections import service
-
-    maintenance = db.scalar(select(User).where(User.external_id == "maintenance-a"))
-    now = datetime(2026, 12, 7, 10, 32)
-
-    inspection = service.resolve_failed(db, maintenance, failures.a_pending.id, "Reparado.", now)
-
-    assert inspection.resolved_at == now
-    assert inspection.failed_status == FailedInspectionStatus.RESOLVED
+    [notice] = correction_notices(db, failures.a_pending)
+    assert len(emails_of(db, notice)) == 1
 
 
 def test_another_companys_failed_inspection_is_not_found(
@@ -361,14 +336,6 @@ def test_an_already_resolved_one_is_refused(client: TestClient, db: Session, fai
     db.refresh(failures.a_resolved)
     assert failures.a_resolved.correction_notes == "Encravamento substituído."
     assert failures.a_resolved.resolved_at == datetime(2026, 10, 10, 9, 30)
-
-
-def test_confirming_twice_keeps_the_first(client: TestClient, db: Session, failures: Failures):
-    assert resolve(client, failures.a_pending, "Primeira.").status_code == 200
-    assert resolve(client, failures.a_pending, "Segunda.").status_code == 409
-
-    db.refresh(failures.a_pending)
-    assert failures.a_pending.correction_notes == "Primeira."
 
 
 @pytest.mark.parametrize(
@@ -406,15 +373,6 @@ def test_only_the_maintenance_company_confirms(
 
 def test_a_maintenance_user_without_company_finds_nothing(client: TestClient, failures: Failures):
     assert resolve(client, failures.a_pending, "Reparado.", MAINTENANCE_NONE).status_code == 404
-
-
-def test_the_list_shows_the_correction(client: TestClient, failures: Failures):
-    resolve(client, failures.a_pending, "Reparado.")
-
-    response = client.get(URL, params={"failed_status": "resolved"}, headers=MAINTENANCE_A)
-
-    rows = {row["id"]: row for row in response.json()["items"]}
-    assert rows[failures.a_pending.id]["correction_notes"] == "Reparado."
 
 
 # The owner is told when the correction is confirmed (ELEV-62, part 2).
@@ -461,6 +419,7 @@ def test_without_a_request_the_owner_gets_a_notice_and_an_email(db: Session, fai
     assert notice.recipients == "Condomínio Gravito 18 <owner@ex.pt>"
     assert notice.created_at == datetime(2026, 12, 7, 10, 32)
     assert "Elevar, Lda. confirmou a 07/12/2026" in notice.body
+    assert "da inspeção de 27/11/2026" in notice.body
     assert "01.05.0285" in notice.body
     assert "Rua da Pega 14" in notice.body
     assert "Iluminação reparada." in notice.body

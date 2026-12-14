@@ -93,6 +93,11 @@ def http_errors() -> Generator[None]:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "The inspection cannot be performed in the future",
         ) from None
+    except service.PerformedBeforeRequest:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The inspection cannot be performed before it was requested",
+        ) from None
     except service.FailedNotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Failed inspection not found") from None
     except service.FailedNotPending:
