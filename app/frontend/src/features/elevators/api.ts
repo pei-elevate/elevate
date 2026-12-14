@@ -169,7 +169,8 @@ export interface ApiElevatorNotice {
     | 'inspection_required'
     | 'correction_confirmed'
     | 'correction_overdue'
-    | 'reinspection_deadline';
+    | 'reinspection_deadline'
+    | 'certificate_expired';
   subject: string;
   body: string;
   recipients: string;
@@ -205,6 +206,8 @@ export const noticeTypeLabels: Record<ApiElevatorNotice['type'], ElevatorNotice[
   // O prazo para corrigir e o prazo para pedir a reinspeção terminaram (ELEV-76).
   correction_overdue: 'Automático',
   reinspection_deadline: 'Automático',
+  // O certificado caducou sem pedido de inspeção (ELEV-89).
+  certificate_expired: 'Automático',
 };
 
 /** Uma página dos elevadores do perfil, com a pesquisa, os filtros e a ordenação dados. */

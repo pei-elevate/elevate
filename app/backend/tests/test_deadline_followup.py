@@ -252,3 +252,22 @@ def test_the_daily_job_sends_the_follow_ups_once(db: Session, inspector: Inspect
     ]
     statuses = set(db.scalars(select(NoticeEmail.status)))
     assert statuses == {EmailStatus.SENT}
+
+
+@pytest.mark.parametrize(("days", "told"), [(7, True), (3, False)], ids=["7 days", "3 days"])
+def test_the_catch_up_window_is_a_setting(
+    db: Session,
+    inspector: InspectionCompany,
+    monkeypatch: pytest.MonkeyPatch,
+    days: int,
+    told: bool,
+):
+    """NOTICE_CATCH_UP_DAYS (7 by default) can be changed per municipality (ELEV-89)."""
+    from api.config import settings
+
+    monkeypatch.setattr(settings, "notice_catch_up_days", days)
+    inspection = failure(db, inspector, "01.05.0309", deadline=date(2026, 12, 23))  # 5 days ago
+
+    followup.create_followups(db, TODAY, NOW)
+
+    assert bool(notices_of(db, inspection)) is told
