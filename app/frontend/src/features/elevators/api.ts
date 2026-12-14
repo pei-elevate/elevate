@@ -223,19 +223,16 @@ export async function listElevators(
 export interface ElevatorFilterOptions {
   parishes: string[];
   companies: { id: number; name: string }[];
-  years: number[];
 }
 
 export async function getElevatorFilters(role: Role): Promise<ElevatorFilterOptions> {
   const options = await api<{
     parishes: string[];
     maintenance_companies: { id: number; name: string }[];
-    years: number[];
   }>('/elevators/filters', role);
   return {
     parishes: options.parishes,
     companies: options.maintenance_companies,
-    years: options.years,
   };
 }
 

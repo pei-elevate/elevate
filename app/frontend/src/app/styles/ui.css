@@ -60,10 +60,17 @@
   background: #0a3946;
 }
 
-/* Botões de ação de uma tabela com a mesma largura: a do texto mais longo da coluna. */
-.action-cell .button {
+/* Nas tabelas, os botões de uma coluna têm todos a largura do mais comprido (ex.: «Agendar» e
+   «Submeter resultado»), sem quebrar o texto. */
+td .button {
   width: 100%;
   white-space: nowrap;
+}
+
+/* A coluna encolhe até ao conteúdo, para não ficar com o espaço que sobra da tabela: assim a
+   largura comum é a do botão maior, e não a da coluna esticada. */
+td:has(> .button) {
+  width: 1%;
 }
 
 .button.danger {
@@ -236,6 +243,11 @@
     display: block;
   }
 
+  /* Em cartão cada célula tem o seu espaço: sem a coluna encolhida nem a etiqueta esticada. */
+  .stacked td {
+    width: auto;
+  }
+
   .stacked tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -372,13 +384,15 @@ tbody tr:hover {
   background: #fbfdfd;
 }
 
+/* Mais pequena do que um botão (que é retangular, maior, de cor sólida e com ícone): mostra um
+   estado, não é para clicar. */
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border-radius: 20px;
-  padding: 4px 10px;
-  font-size: 14px;
+  padding: 3px 10px;
+  font-size: 13px;
   line-height: 1.25;
   font-weight: 700;
   background: #e8eef0;
@@ -386,7 +400,21 @@ tbody tr:hover {
   white-space: nowrap;
 }
 
+/* As etiquetas de estado ficam com a largura do texto, encostadas à esquerda, para os pontos
+   alinharem e não parecerem botões. Várias na mesma célula ficam umas por baixo das outras. */
+td:has(> .badge + .badge) > .badge {
+  display: flex;
+  width: fit-content;
+}
+
+td > .badge + .badge {
+  margin-top: 6px;
+}
+
+/* Descido 1px: centrado na linha ficava acima do meio das letras minúsculas. */
 .badge i {
+  position: relative;
+  top: 1px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

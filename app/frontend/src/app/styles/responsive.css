@@ -206,6 +206,19 @@
     max-width: none;
   }
 
+  /* Em telemóvel o filtro em linha volta a ter a etiqueta por cima e ocupa a linha toda, para
+     as opções longas caberem na caixa. */
+  .filters .filter-inline {
+    display: grid;
+    gap: 8px;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .filters .filter-inline select {
+    width: 100%;
+  }
+
   .page-heading {
     margin-bottom: 22px;
     gap: 18px;

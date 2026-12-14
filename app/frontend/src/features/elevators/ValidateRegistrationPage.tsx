@@ -237,10 +237,10 @@ export function ValidateRegistrationPage() {
                 </p>
               )}
               <div className="form-actions">
-                <Button className="danger" onClick={() => decide(false)}>
+                <Button variant="danger" onClick={() => decide(false)}>
                   Rejeitar
                 </Button>
-                <Button className="primary" onClick={() => decide(true)}>
+                <Button variant="primary" onClick={() => decide(true)}>
                   Aprovar e atribuir referência
                 </Button>
               </div>

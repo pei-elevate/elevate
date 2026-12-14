@@ -249,7 +249,7 @@ test('as colunas de uma tabela ordenável não mudam de largura com outras linha
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get() {
-      return this.tagName === 'TH' ? (widths[this.textContent.replace(/[▲▼↕]/g, '')] ?? 0) : 0;
+      return this.tagName === 'TH' ? (widths[this.textContent] ?? 0) : 0;
     },
   });
   const table = (rows) =>

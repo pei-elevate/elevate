@@ -12,6 +12,8 @@ from api.database import get_db
 from api.elevators import views
 from api.elevators.models import CertificateStatus
 from api.elevators.schemas import (
+    CalendarMonthCountsOut,
+    CalendarMonthOut,
     ElevatorCountsOut,
     ElevatorFilterOptionsOut,
     ElevatorInspectionOut,
@@ -31,6 +33,8 @@ Viewer = Annotated[
     Depends(require_role(UserRole.OWNER, UserRole.MAINTENANCE, UserRole.MUNICIPAL_MANAGER)),
 ]
 Manager = Annotated[User, Depends(require_role(UserRole.MUNICIPAL_MANAGER))]
+CalendarViewer = Annotated[User, Depends(require_role(UserRole.OWNER, UserRole.MUNICIPAL_MANAGER))]
+Year = Annotated[int, Query(ge=1900, le=2999)]
 
 
 @contextmanager
@@ -47,15 +51,17 @@ def list_elevators(
     db: Db,
     user: Viewer,
     paging: Annotated[PageParams, Depends(page_params)],
-    sorting: Annotated[SortParams, Depends(sort_params(frozenset({"reference", "valid_until"})))],
+    sorting: Annotated[
+        SortParams,
+        Depends(sort_params(frozenset({"reference", "valid_until", "urgency"}))),
+    ],
     q: Annotated[str | None, Query(max_length=100)] = None,
     status: Annotated[list[CertificateStatus] | None, Query()] = None,
     parish: str | None = None,
     company: int | None = None,
-    year: int | None = None,
 ) -> Page[ElevatorSummaryOut]:
     """The elevators the user may see that match the search and filters, one page at a time."""
-    filters = views.ElevatorFilters(q, status or [], parish, company, year)
+    filters = views.ElevatorFilters(q, status or [], parish, company)
     items, total = views.page_of_elevators(db, user, filters, sorting, paging, date.today())
     return Page(
         items=[ElevatorSummaryOut.from_view(v) for v in items],
@@ -81,6 +87,22 @@ def counts(db: Db, user: Viewer) -> ElevatorCountsOut:
 def indicators(db: Db, _: Manager) -> IndicatorsOut:
     """What is pending today, for the count cards on the manager's dashboard (ELEV-67)."""
     return IndicatorsOut.model_validate(views.indicators(db, date.today()), from_attributes=True)
+
+
+@router.get("/calendar", response_model=CalendarMonthOut)
+def calendar_month(
+    db: Db, user: CalendarViewer, year: Year, month: Annotated[int, Query(ge=1, le=12)]
+) -> CalendarMonthOut:
+    """The scheduled inspections and the certificates that end in a month, for the calendar on
+    the dashboard: the owner's own elevators, or all of them for the manager (ELEV-85)."""
+    calendar = views.calendar_month(db, user, date(year, month, 1), date.today())
+    return CalendarMonthOut.model_validate(calendar)
+
+
+@router.get("/calendar/months", response_model=list[CalendarMonthCountsOut])
+def calendar_year(db: Db, user: CalendarViewer, year: Year) -> list[views.CalendarMonthCounts]:
+    """How many events each month of the year has, for the calendar's view of the year."""
+    return views.calendar_year(db, user, year, date.today())
 
 
 @router.get("/{elevator_id}", response_model=ElevatorOut)
