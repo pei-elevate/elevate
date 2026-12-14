@@ -37,12 +37,16 @@ def test_the_daily_job_follows_the_cron_in_lisbon_time():
     assert (fields["hour"], fields["minute"]) == ("8", "30")
 
 
-def test_the_jobs_never_overlap_or_pile_up():
+def test_the_jobs_never_overlap_or_pile_up_and_the_retry_is_hourly():
     sched = scheduler.build_scheduler(unused_session, FakeSender(), "0 9 * * *")
 
     jobs = sched.get_jobs()
     assert {job.id for job in jobs} == {scheduler.DAILY_JOB_ID, scheduler.RETRY_JOB_ID}
     assert all(job.max_instances == 1 and job.coalesce for job in jobs)
+    retry = sched.get_job(scheduler.RETRY_JOB_ID)
+    assert retry is not None
+    fields = {field.name: str(field) for field in retry.trigger.fields}
+    assert (fields["day"], fields["hour"], fields["minute"]) == ("*", "*", "30")
 
 
 def test_a_late_run_still_happens():

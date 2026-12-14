@@ -1,16 +1,19 @@
 """Inspection requests fetched from MyDoc (ELEV-50): the rules and the polling cycle."""
 
 import logging
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner
+from api.config import settings
 from api.elevators.models import Elevator, ElevatorStatus, EquipmentType, RegistrationStatus
 from api.inspections.models import (
     FailedInspectionStatus,
@@ -252,7 +255,7 @@ def test_inactive_and_sealed_elevators_still_get_requests(db, company, status):
 
 def test_a_reinspection_links_the_last_failed_inspection_even_if_corrected(db, company, elevator):
     # As in the seed: the owner corrects first, then asks for the re-inspection.
-    add_inspection(db, elevator, company, "2025/0100", date(2025, 3, 1), InspectionResult.FAILED)
+    # Recorded out of order: the date of the inspection decides, not the order.
     failed = add_inspection(
         db,
         elevator,
@@ -262,6 +265,7 @@ def test_a_reinspection_links_the_last_failed_inspection_even_if_corrected(db, c
         InspectionResult.FAILED,
         FailedInspectionStatus.RESOLVED,
     )
+    add_inspection(db, elevator, company, "2025/0100", date(2025, 3, 1), InspectionResult.FAILED)
 
     outcome = ingest(db, registo(tipo_inspecao="reinspection"))
 
@@ -299,6 +303,24 @@ def test_a_repeated_reinspection_of_the_same_failure_is_not_created(db, company,
     assert second.kind == Kind.SKIPPED
     assert f"failed inspection {failed.id}" in second.reason
     assert created(db, "2026/0402") is None
+
+
+def test_each_reinspection_links_the_failure_of_its_own_elevator(db, company, elevator):
+    other = add_elevator(db, "01.05.0154")
+    failed = add_inspection(
+        db, elevator, company, "2026/0270", date(2026, 9, 18), InspectionResult.FAILED
+    )
+    other_failed = add_inspection(
+        db, other, company, "2026/0280", date(2026, 10, 1), InspectionResult.FAILED
+    )
+
+    ingest(db, registo("2026/0401", reference="01.05.0154", tipo_inspecao="reinspection"))
+    # The open re-inspection of the other elevator does not stop this one.
+    outcome = ingest(db, registo("2026/0402", tipo_inspecao="reinspection"))
+
+    assert outcome.kind == Kind.CREATED
+    assert created(db, "2026/0401").original_inspection_id == other_failed.id
+    assert created(db, "2026/0402").original_inspection_id == failed.id
 
 
 def test_a_reinspection_is_created_again_once_the_previous_one_is_completed(db, company, elevator):
@@ -503,3 +525,28 @@ def test_mydoc_down_is_logged_and_retried(db, company, elevator, sessions, caplo
     mydoc.down = False
     run_once(mydoc, sessions, state)
     assert created(db, "2026/0401") is not None
+
+
+def test_the_backend_polls_mydoc_and_goes_on_after_a_failed_cycle(monkeypatch):
+    from api import main
+
+    asked_again = threading.Event()
+    calls = []
+
+    def fetch(since, *, base_url, timeout):
+        calls.append(base_url)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        asked_again.set()
+        return []
+
+    monkeypatch.setattr(settings, "mydoc_url", "http://mydoc")
+    monkeypatch.setattr(settings, "mydoc_poll_seconds", 0.01)
+    monkeypatch.setattr(settings, "scheduler_enabled", False)
+    monkeypatch.setattr(main.mydoc_client, "fetch_registos", fetch)
+    # It would stop caplog from seeing the api.mydoc logs in the other tests.
+    monkeypatch.setattr(main, "show_logs", lambda name: None)
+
+    with TestClient(main.app):
+        assert asked_again.wait(timeout=5)
+    assert calls[0] == "http://mydoc"

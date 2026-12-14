@@ -113,8 +113,8 @@ class ResultIn(BaseModel):
     """The verdict the inspection company submits after the visit (Submit Inspection Results).
 
     Approved needs the certificate's validity; failed needs the nonconformities. The deadline
-    to correct them is not sent: the service sets it from the municipality's setting. Whether
-    performed_date is in the future is checked by the service, which knows today's date.
+    to correct them is not sent: the service sets it from the municipality's setting. The service
+    also checks performed_date, which goes from the day of the request to today.
     """
 
     result: InspectionResult

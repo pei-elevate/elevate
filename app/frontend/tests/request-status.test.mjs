@@ -92,9 +92,11 @@ function filtered(items, query, field = 'status') {
   );
 }
 
-// O painel do proprietário ordena pela última alteração; os outros, pela chegada (ELEV-87).
+// O gestor pede cinco; o proprietário, seis, pela última alteração (ELEV-87); os outros, pela
+// chegada.
 const isRecent = (query) =>
-  ['submitted_at', 'updated_at'].includes(query.get('sort')) && query.get('size') === '6';
+  ['submitted_at', 'updated_at'].includes(query.get('sort')) &&
+  ['5', '6'].includes(query.get('size'));
 
 /**
  * Responde aos pedidos de inspeção com `answer` (lista ou código de erro), aos elevadores com
@@ -112,6 +114,7 @@ function stubApi(answer, elevators = () => [], recent = () => []) {
         const value = answer();
         return Array.isArray(value) ? countsOf(filtered(value, query)) : value;
       },
+      '/api/elevators/calendar': () => ({ inspections: [], certificates: [] }),
       '/api/elevators': () => {
         const value = elevators();
         return Array.isArray(value) ? pageOf(filtered(value, query, 'certificate_status')) : value;
@@ -170,14 +173,25 @@ test('a empresa de manutenção vê os pedidos da API e as visitas agendadas', a
   const fetch = stubApi(() => requests);
   await mount('manutencao', '/inspecoes');
 
-  // A lista pede só os por agendar; as visitas, os agendados; os prazos, os que vão vencer.
+  // A lista pede os que ainda não estão concluídos; as visitas, os agendados; os prazos, os que vão vencer.
   const urls = fetch.mock.calls.map(([url]) => String(url));
-  assert.ok(urls.includes('/api/inspections/requests?page=1&size=10&status=awaiting_scheduling'));
+  assert.ok(urls.includes('/api/inspections/requests?open=true&page=1&size=10'));
   assert.ok(urls.includes('/api/inspections/requests?page=1&size=5&status=scheduled'));
   assert.ok(urls.includes('/api/elevators?page=1&size=5&status=due_soon'));
 
-  // A tabela só mostra os que ainda não estão agendados.
-  assert.match(main(), /2026\/0388/);
+  // A tabela mostra a data da inspeção: «—» enquanto não está marcada.
+  const table = document.querySelector('main table');
+  const column = [...table.querySelectorAll('th')].findIndex((th) =>
+    th.textContent.startsWith('Data da inspeção'),
+  );
+  const dates = [...table.querySelectorAll('tbody tr')].map((tr) => [
+    tr.querySelector('strong').textContent,
+    tr.children[column]?.textContent,
+  ]);
+  assert.deepEqual(dates, [
+    ['2026/0388', '—'],
+    ['2026/0341', '19/11/202610:00'],
+  ]);
   assert.match(main(), /Rua do Gravito 18/);
   // O n.º DGE vem da API, não dos dados de exemplo.
   assert.match(main(), /DGE-99154/);
@@ -244,10 +258,10 @@ test('o gestor ordena pela data da inspeção', async () => {
   const fetch = stubApi(() => requests);
   await mount('gestor', '/pedidos');
 
-  await press('Data da inspeção↕');
+  await press('Data da inspeção');
   assert.equal(requestCalls(fetch).at(-1).get('sort'), 'scheduled_at');
   assert.equal(requestCalls(fetch).at(-1).get('dir'), 'asc');
-  await press('Data da inspeção▲');
+  await press('Data da inspeção');
   assert.equal(requestCalls(fetch).at(-1).get('dir'), 'desc');
 });
 
@@ -393,18 +407,18 @@ test('o proprietário sem pedidos vê a indicação no painel', async () => {
   assert.match(main(), /Ainda não há pedidos de inspeção\./);
 });
 
-test('o gestor vê no painel os pedidos recentes e pode abrir a lista', async () => {
+test('o gestor vê no painel os pedidos recentes por concluir e pode abrir a lista', async () => {
   stubApi(
     () => [],
     () => [],
-    () => recent,
+    () => requests,
   );
   const router = await mount('gestor', '/painel');
 
   assert.match(main(), /2026\/0388/);
   assert.match(main(), /Agendado/);
   assert.match(main(), /10:00/);
-  assert.match(main(), /Reprovada/);
+  assert.doesNotMatch(main(), /Concluído/);
 
   const link = [...document.querySelectorAll('button')].find(
     (b) => b.textContent.trim() === 'Ver todos os pedidos',
@@ -414,24 +428,19 @@ test('o gestor vê no painel os pedidos recentes e pode abrir a lista', async ()
   assert.equal(router.state.location.pathname, '/pedidos');
 });
 
-test('a empresa de manutenção vê os pedidos recentes no seu painel', async () => {
-  stubApi(
+test('o painel da empresa de manutenção não mostra nem pede os pedidos de inspeção (ELEV-85)', async () => {
+  const fetch = stubApi(
     () => [],
     () => [],
     () => recent,
   );
-  const router = await mount('manutencao', '/elevadores');
+  await mount('manutencao', '/painel');
 
-  assert.match(main(), /Pedidos de inspeção/);
-  assert.match(main(), /2025\/0118/);
-  assert.match(main(), /Reprovada/);
-
-  const link = [...document.querySelectorAll('button')].find(
-    (b) => b.textContent.trim() === 'Ver todos os pedidos',
-  );
-  act(() => link.click());
-  await settle();
-  assert.equal(router.state.location.pathname, '/inspecoes');
+  const titles = [...document.querySelectorAll('main h2')].map((h) => h.textContent);
+  assert.ok(titles.includes('Elevadores'));
+  assert.ok(!titles.includes('Pedidos de inspeção'));
+  assert.doesNotMatch(main(), /2025\/0118/);
+  assert.ok(!fetch.mock.calls.some(([url]) => String(url).startsWith('/api/inspections/requests')));
 });
 
 test('o painel avisa quando os pedidos não carregam e tenta de novo', async () => {

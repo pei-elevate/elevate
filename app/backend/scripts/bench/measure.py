@@ -41,17 +41,19 @@ OUTLIER_MS = 100.0
 MATRIX: dict[str, tuple[str, ...]] = {
     "manager": (
         "/elevators?size=10",
-        "/elevators?size=5",
         "/elevators?size=10&q=rua",
         "/elevators?size=10&sort=valid_until&dir=asc",
         "/elevators?size=10&page=50",
         "/elevators/counts",
         "/elevators/filters",
         "/elevators/indicators",
+        "/elevators/calendar?year=2026&month=12",
+        "/elevators/calendar/months?year=2026",
         "/elevators/{id}",
         "/elevators/{id}/inspections",
         "/elevators/{id}/notices",
         "/inspections/requests?size=10",
+        "/inspections/requests?sort=submitted_at&dir=desc&size=5&open=true",
         "/inspections/requests/counts",
         "/inspections/failed?size=10",
         "/registrations",
@@ -59,6 +61,7 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "owner": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
         "/elevators/{id}",
         "/inspections/requests?size=10",
@@ -66,6 +69,7 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "owner_small": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
         "/elevators/{id}",
         "/inspections/requests?size=10",
@@ -73,8 +77,9 @@ MATRIX: dict[str, tuple[str, ...]] = {
     ),
     "maintenance": (
         "/elevators?size=10",
+        "/elevators?sort=urgency&size=5",
         "/elevators/counts",
-        "/inspections/requests?sort=submitted_at&dir=desc&size=6",
+        "/elevators/filters",
         "/inspections/failed?size=10",
         "/registrations?status=pending_approval&status=rejected",
     ),
@@ -101,7 +106,12 @@ PAGE_LOADS: tuple[PageLoad, ...] = (
     PageLoad(
         name="dashboard",
         profile="manager",
-        paths=("/elevators?size=5", "/elevators/counts", "/elevators/indicators"),
+        paths=(
+            "/elevators/counts",
+            "/elevators/indicators",
+            "/elevators/calendar?year=2026&month=12",
+            "/inspections/requests?sort=submitted_at&dir=desc&size=5&open=true",
+        ),
     ),
     PageLoad(name="elevators", profile="owner", paths=("/elevators?size=10", "/elevators/counts")),
     PageLoad(
@@ -115,7 +125,15 @@ PAGE_LOADS: tuple[PageLoad, ...] = (
         paths=(
             "/elevators?size=10",
             "/elevators/counts",
-            "/inspections/requests?sort=submitted_at&dir=desc&size=6",
+            "/elevators/filters",
+        ),
+    ),
+    PageLoad(
+        name="dashboard",
+        profile="maintenance",
+        paths=(
+            "/elevators?sort=urgency&size=5",
+            "/elevators/counts",
         ),
     ),
 )

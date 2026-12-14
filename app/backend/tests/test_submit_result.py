@@ -1,7 +1,7 @@
 """Submit Inspection Results: the inspection company records the verdict and the PDF (ELEV-56)."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,10 @@ FAILED = {
     "performed_date": "2026-11-19",
     "nonconformities": "Porta de patamar sem encravamento.",
 }
+
+
+def today() -> date:
+    return datetime.now(ZoneInfo("Europe/Lisbon")).date()
 
 
 @dataclass
@@ -143,9 +147,12 @@ def assert_still_scheduled(db: Session, request: InspectionRequest, reports_dir:
 def test_submits_an_approved_inspection(
     client: TestClient, db: Session, requests: Requests, reports_dir: Path
 ):
-    response = submit(client, requests.scheduled, APPROVED)
+    # Nonconformities belong only to a failed inspection.
+    fields = {**APPROVED, "nonconformities": "Porta de patamar sem encravamento."}
+    response = submit(client, requests.scheduled, fields)
 
     assert response.status_code == 200
+    db.rollback()  # only what the endpoint committed is left
     body = response.json()
     assert body["status"] == "completed"
     assert body["inspection"] == {
@@ -159,6 +166,7 @@ def test_submits_an_approved_inspection(
     assert inspection is not None
     assert inspection.result == InspectionResult.APPROVED
     assert inspection.failed_status is None
+    assert inspection.nonconformities is None
     assert (reports_dir / inspection.report_file).read_bytes() == PDF
 
 
@@ -175,7 +183,8 @@ def test_the_result_is_the_requests_last_update(
 
 
 def test_a_failed_inspection_requires_action(client: TestClient, db: Session, requests: Requests):
-    response = submit(client, requests.scheduled, FAILED)
+    # A validity belongs only to an approved inspection.
+    response = submit(client, requests.scheduled, {**FAILED, "valid_until": "2028-11-19"})
 
     assert response.status_code == 200
     # The deadline is not typed: the inspection date plus the days the owner has to request the
@@ -188,6 +197,17 @@ def test_a_failed_inspection_requires_action(client: TestClient, db: Session, re
     assert inspection.failed_status == FailedInspectionStatus.ACTION_REQUIRED
     assert inspection.nonconformities == "Porta de patamar sem encravamento."
     assert inspection.valid_until is None
+
+
+def test_an_inspection_done_today_the_day_it_was_requested_is_accepted(
+    client: TestClient, db: Session, requests: Requests
+):
+    requests.scheduled.submitted_at = datetime.combine(today(), datetime.max.time())
+    db.flush()
+
+    response = submit(client, requests.scheduled, {**FAILED, "performed_date": today().isoformat()})
+
+    assert response.status_code == 200
 
 
 def test_the_deadline_follows_the_municipalitys_setting(
@@ -275,14 +295,16 @@ def test_only_the_inspection_company_submits(client: TestClient, requests: Reque
 @pytest.mark.parametrize(
     "fields",
     [
-        {**APPROVED, "performed_date": "2099-01-01", "valid_until": "2100-01-01"},
+        {**FAILED, "performed_date": (today() + timedelta(days=1)).isoformat()},
+        {**FAILED, "performed_date": "2026-09-30"},
         {**APPROVED, "valid_until": ""},
         {**APPROVED, "valid_until": "2026-11-19"},
         {**FAILED, "nonconformities": "  "},
         {**APPROVED, "result": "maybe"},
     ],
     ids=[
-        "performed in the future",
+        "performed tomorrow",
+        "performed the day before the request",
         "approved without validity",
         "validity not after the inspection",
         "failed without nonconformities",

@@ -3,6 +3,7 @@ import { formatDate } from '@/shared/lib/dates';
 import { normalize } from '@/shared/lib/text';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
+import { Icon } from '@/shared/ui/Icon';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Empty } from '@/shared/ui/Empty';
 import { Heading } from '@/shared/ui/Heading';
@@ -59,7 +60,7 @@ export function ComplaintsPage() {
             Limpar filtros
           </button>
           {maintenance && (
-            <Button className="add-button" onClick={() => s.go('reclamacao')}>
+            <Button variant="primary" className="add-button" onClick={() => s.go('reclamacao')}>
               <span aria-hidden="true">+</span> Registar nova reclamação
             </Button>
           )}
@@ -78,7 +79,8 @@ export function ComplaintsPage() {
               </td>
               <td>
                 {s.canResolveComplaint(complaint.id) ? (
-                  <Button onClick={() => s.resolveComplaint(complaint.id)}>
+                  <Button variant="primary" onClick={() => s.resolveComplaint(complaint.id)}>
+                    <Icon name="tick" />
                     Assinalar como resolvida
                   </Button>
                 ) : complaint.responded ? (

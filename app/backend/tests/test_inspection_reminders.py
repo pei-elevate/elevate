@@ -142,11 +142,14 @@ def test_running_twice_does_not_repeat_the_reminder(db, elevator):
     add_inspection(db, elevator, due_in(60))
 
     first = service.create_reminders(db, TODAY, NOW)
+    other = add_elevator(db, "01.05.0154")
+    add_inspection(db, other, due_in(60))
     second = service.create_reminders(db, TODAY, NOW)
 
-    assert len(first) == 1
-    assert second == []
-    assert thresholds(db) == [60]
+    # The one already reminded does not stop the next one.
+    assert [n.elevator_id for n in first] == [elevator.id]
+    assert [n.elevator_id for n in second] == [other.id]
+    assert thresholds(db) == [60, 60]
 
 
 def test_reminder_is_a_notice_and_a_pending_email_to_the_owner_only(db, elevator):
@@ -188,15 +191,9 @@ def test_elevator_without_inspection_gets_no_reminder(db, elevator):
 def test_failed_last_inspection_gets_no_reminder_even_if_an_older_one_is_in_the_window(
     db, elevator
 ):
-    add_inspection(db, elevator, due_in(45), performed=date(2025, 12, 1))
+    # Recorded out of order: the date of the inspection decides, not the order.
     add_inspection(db, elevator, None, performed=date(2026, 6, 1), result=InspectionResult.FAILED)
-
-    assert service.create_reminders(db, TODAY, NOW) == []
-
-
-def test_only_the_last_inspection_counts(db, elevator):
     add_inspection(db, elevator, due_in(45), performed=date(2025, 12, 1))
-    add_inspection(db, elevator, due_in(400), performed=date(2026, 6, 1))
 
     assert service.create_reminders(db, TODAY, NOW) == []
 
@@ -220,18 +217,6 @@ def test_a_new_deadline_gets_its_own_pair_of_reminders(db, elevator):
         (due_in(45), 60),
         (due_in(45 + 365), 60),
     ]
-
-
-def test_each_elevator_gets_its_own_reminder(db, elevator):
-    other = add_elevator(db, "01.05.0154")
-    add_inspection(db, elevator, due_in(45))
-    add_inspection(db, other, due_in(10))
-
-    service.create_reminders(db, TODAY, NOW)
-
-    assert sorted((n.elevator_id, n.days_before) for n in reminders(db)) == sorted(
-        [(elevator.id, 60), (other.id, 30)]
-    )
 
 
 def test_notice_and_email_text(db, elevator):
@@ -305,6 +290,7 @@ def test_daily_run_creates_the_reminders_and_sends_their_emails_in_one_batch(db,
     sender = FakeSender()
 
     service.run_daily(db, sender, TODAY, NOW)
+    db.rollback()  # Only what was committed stays.
 
     assert len(sender.calls) == 1
     assert [(mail.to, mail.subject) for mail in sender.calls[0]] == [
@@ -378,14 +364,18 @@ def test_a_pending_email_is_still_tried_just_before_three_days(db, elevator):
 def test_after_three_days_a_pending_email_fails_and_is_logged(db, elevator, caplog):
     add_inspection(db, elevator, due_in(45))
     service.run_daily(db, FakeSender(failing={"dono@ex.pt"}), TODAY, NOW)
+    other = add_elevator(db, "01.05.0154")
+    other.owner.email = "outro@ex.pt"
+    add_inspection(db, other, due_in(45))
+    service.create_reminders(db, TODAY, NOW + timedelta(days=1))
     sender = FakeSender()
 
     with caplog.at_level(logging.ERROR, logger="api.reminders"):
         service.send_pending_emails(db, sender, NOW + timedelta(days=3))
 
-    assert sender.calls == []
-    (email,) = emails(db)
-    assert (email.status, email.attempts) == ("failed", 1)
+    # The expired one is not sent, and does not stop the next one.
+    assert [mail.to for mail in sender.sent] == ["outro@ex.pt"]
+    assert [(e.status, e.attempts) for e in emails(db)] == [("failed", 1), ("sent", 1)]
     assert "dono@ex.pt" in caplog.text
     assert "550 mailbox unavailable" in caplog.text
 

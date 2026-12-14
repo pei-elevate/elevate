@@ -1,7 +1,7 @@
 """When each inspection request last changed, for the owner's dashboard (ELEV-87)
 
 Revision ID: b8d4f6a2c3e1
-Revises: a7c3e5f9b1d2
+Revises: a8d4f0b2c3e6
 Create Date: 2026-12-13 19:00:00.000000
 
 """
@@ -14,7 +14,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b8d4f6a2c3e1"
-down_revision: str | Sequence[str] | None = "a7c3e5f9b1d2"
+down_revision: str | Sequence[str] | None = "a8d4f0b2c3e6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

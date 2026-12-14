@@ -62,6 +62,7 @@ Enum notice_type {
   correction_confirmed [note: 'Automático: a manutenção confirmou a correção de uma inspeção reprovada']
   correction_overdue [note: 'Automático: à manutenção, o prazo para corrigir uma inspeção reprovada terminou']
   reinspection_deadline [note: 'Automático: ao proprietário, o prazo para pedir a reinspeção terminou']
+  certificate_expired [note: 'Automático: ao proprietário, o certificado caducou sem pedido de inspeção']
 }
 
 Enum email_status {
@@ -220,7 +221,7 @@ Table notices {
   permit_id int [ref: > permits.id, null, note: 'Só quando type = missing_registration']
   sent_by int [ref: > users.id, null, note: 'Null quando o aviso é automático']
 
-  due_date date [null, note: 'Quando type = inspection_due, correction_overdue ou reinspection_deadline: o prazo a que o aviso se refere']
+  due_date date [null, note: 'Quando type = inspection_due, correction_overdue, reinspection_deadline ou certificate_expired: o prazo a que o aviso se refere']
   days_before smallint [null, note: 'Só quando type = inspection_due: 60 ou 30']
 
   subject varchar [not null]
@@ -231,7 +232,7 @@ Table notices {
 
   indexes {
     (elevator_id, due_date, days_before) [unique, note: 'Só um lembrete por elevador, prazo e limiar. Parcial: onde type = inspection_due']
-    (type, elevator_id, due_date) [unique, note: 'Só um aviso de cada tipo por reprovada (o seu prazo). Parcial: onde due_date não é nulo e days_before é nulo (só estes dois tipos)']
+    (type, elevator_id, due_date) [unique, note: 'Só um aviso de cada tipo por reprovada (o seu prazo). Parcial: onde due_date não é nulo e days_before é nulo (correction_overdue, reinspection_deadline e certificate_expired)']
   }
 
   Note: 'Avisos / ofícios enviados por email. Os destinatários são o proprietário e a empresa de manutenção do elevador, ou o proprietário do alvará. Os lembretes automáticos do prazo da inspeção vão só para o proprietário.'

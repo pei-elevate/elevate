@@ -1,6 +1,7 @@
 """Elevator registrations: submitted by maintenance companies, reviewed by the municipal
 manager."""
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.accounts.models import Owner
@@ -119,8 +120,15 @@ def _owner(db: Session, data: RegistrationIn) -> Owner:
             email=data.owner_email,
             phone=data.owner_phone,
         )
-        db.add(owner)
-        return owner
+        try:
+            with db.begin_nested():
+                db.add(owner)
+            return owner
+        except IntegrityError:
+            # Another request created the same owner in the meantime.
+            owner = repository.get_owner_by_nif(db, data.owner_nif)
+            if owner is None:
+                raise
 
     if owner.type is None:
         owner.type = data.owner_type

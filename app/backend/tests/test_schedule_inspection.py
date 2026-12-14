@@ -121,6 +121,7 @@ def test_schedules_an_awaiting_request(client: TestClient, db: Session, requests
     assert body["process_number"] == "2026/0377"
     assert body["status"] == "scheduled"
     assert body["scheduled_at"] == "2030-12-02T10:00:00"
+    db.rollback()  # only what the endpoint committed is left
     assert_unchanged(db, requests.awaiting, RequestStatus.SCHEDULED, datetime(2030, 12, 2, 10))
 
 

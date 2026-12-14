@@ -198,12 +198,16 @@ export async function listRequests(
 }
 
 /**
- * Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. Ao
- * proprietário, os que mudaram por último (ELEV-87); aos outros, os que chegaram por último.
+ * Os pedidos mais recentes, com o resultado dos concluídos, para o painel de cada perfil. O
+ * gestor só vê cinco, e só os que ainda não estão concluídos (ELEV-85). Ao proprietário, os que
+ * mudaram por último (ELEV-87); aos outros, os que chegaram por último.
  */
 export async function listRecentRequests(role: Role) {
-  const sort = role === 'proprietario' ? 'updated_at' : 'submitted_at';
-  const path = withQuery('/inspections/requests', { sort, dir: 'desc', size: '6' });
+  const path = withQuery('/inspections/requests', {
+    sort: role === 'proprietario' ? 'updated_at' : 'submitted_at',
+    dir: 'desc',
+    ...(role === 'gestor' ? { size: '5', open: 'true' } : { size: '6' }),
+  });
   return (await api<Page<ApiTrackedRequest>>(path, role)).items;
 }
 

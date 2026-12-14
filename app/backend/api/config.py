@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # set per municipality. The maintenance company has to correct the elevator by then.
     reinspection_request_days: int = Field(default=30, ge=1)
 
+    # How many days back the daily job still sends an automatic notice it missed, e.g. after the
+    # server was down (the failed inspection follow-up and the expired certificate). Older ones
+    # are left to the manager. 7 for now; the Câmara may change it.
+    notice_catch_up_days: int = Field(default=7, ge=0)
+
     # Missing-registration alerts (ELEV-66). A manual alert is allowed every X days after the
     # last one; the daily job sends one automatic first alert N days after the permit date.
     missing_registration_alert_interval_days: int = Field(default=15, ge=1)

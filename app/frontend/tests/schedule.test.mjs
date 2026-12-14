@@ -206,6 +206,22 @@ test('para agendar não se ordena pela data da inspeção, que nenhum pedido tem
   assert.ok(urls.every((u) => !u.includes('sort=scheduled_at')));
 });
 
+test('para agendar não há colunas do estado nem da data, iguais em todas as linhas', async () => {
+  stubApi(() => assigned);
+  await mount('inspecao', '/agendar');
+
+  const headers = [...document.querySelectorAll('main thead th')].map((th) => th.textContent);
+  assert.deepEqual(headers, [
+    'Processo / data',
+    'Ref. interna / DGE',
+    'Morada / EMA',
+    'Âmbito',
+    'Ação',
+  ]);
+  assert.ok(rows().every((row) => row.cells.length === headers.length));
+  assert.doesNotMatch(main(), /Por agendar/);
+});
+
 test('a empresa de inspeção vê a referência sem ligação para a ficha', async () => {
   // Este perfil não consulta elevadores (a API dá 403): a ligação acabava em «não encontrado».
   stubApi(() => assigned);

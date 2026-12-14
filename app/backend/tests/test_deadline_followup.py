@@ -53,8 +53,9 @@ def failure(
     corrected: bool = False,
     requested: bool = False,
     maintenance_email: str | None = MAINTENANCE_EMAIL,
+    owner_email: str = OWNER_EMAIL,
 ) -> Inspection:
-    owner = Owner(name="Condomínio da Pega", nif=f"9{reference[-4:]}0000", email=OWNER_EMAIL)
+    owner = Owner(name="Condomínio da Pega", nif=f"9{reference[-4:]}0000", email=owner_email)
     maintenance = MaintenanceCompany(name="Elevar, Lda.", email=maintenance_email)
     db.add_all([owner, maintenance])
     db.flush()
@@ -135,6 +136,8 @@ def test_case_3_requested_but_not_corrected(db: Session, inspector: InspectionCo
     assert maintenance.sent_by is None
     assert maintenance.created_at == NOW
     assert "27/12/2026" in maintenance.body
+    assert "na inspeção de 27/11/2026" in maintenance.body
+    assert "Iluminação da cabina insuficiente." in maintenance.body
     assert "01.05.0301" in maintenance.body
     # Only what the maintenance company has to do: nothing about the owner's request.
     assert "reinspeção" not in maintenance.body
@@ -143,6 +146,7 @@ def test_case_3_requested_but_not_corrected(db: Session, inspector: InspectionCo
     owner = notices[NoticeType.REINSPECTION_DEADLINE]
     assert owner.recipients == f"Condomínio da Pega <{OWNER_EMAIL}>"
     assert "a empresa de manutenção Elevar, Lda. ainda não confirmou a correção" in owner.body
+    assert "na inspeção de 27/11/2026" in owner.body
     assert "aguarda essa confirmação" in owner.body
     # The owner requested in time: the subject does not say their deadline ended.
     assert owner.subject == "Reinspeção a aguardar a correção da empresa de manutenção"
@@ -158,6 +162,7 @@ def test_case_4_corrected_but_not_requested(db: Session, inspector: InspectionCo
     assert NoticeType.CORRECTION_OVERDUE not in notices
     owner = notices[NoticeType.REINSPECTION_DEADLINE]
     assert "terminou a 27/12/2026 o prazo para o pedido de reinspeção" in owner.body
+    assert "reprovado na inspeção de 27/11/2026" in owner.body
     assert "com a maior brevidade" in owner.body
     assert "manutenção" not in owner.body
     assert owner.subject == "Prazo para pedir a reinspeção terminado"
@@ -230,7 +235,10 @@ def test_a_maintenance_company_without_email_gets_the_notice_only(
 
 
 def test_the_daily_job_sends_the_follow_ups_once(db: Session, inspector: InspectionCompany):
+    # The first one is already dealt with; each of the others is still told.
+    failure(db, inspector, "01.05.0307", corrected=True, requested=True)
     failure(db, inspector, "01.05.0308")
+    failure(db, inspector, "01.05.0309", corrected=True, owner_email="viseu@ex.pt")
     sender = FakeSender()
 
     reminders.run_daily(db, sender, TODAY, NOW)
@@ -240,6 +248,26 @@ def test_the_daily_job_sends_the_follow_ups_once(db: Session, inspector: Inspect
     assert sent == [
         (MAINTENANCE_EMAIL, "Correção da inspeção reprovada em atraso"),
         (OWNER_EMAIL, "Prazo para pedir a reinspeção terminado"),
+        ("viseu@ex.pt", "Prazo para pedir a reinspeção terminado"),
     ]
     statuses = set(db.scalars(select(NoticeEmail.status)))
     assert statuses == {EmailStatus.SENT}
+
+
+@pytest.mark.parametrize(("days", "told"), [(7, True), (3, False)], ids=["7 days", "3 days"])
+def test_the_catch_up_window_is_a_setting(
+    db: Session,
+    inspector: InspectionCompany,
+    monkeypatch: pytest.MonkeyPatch,
+    days: int,
+    told: bool,
+):
+    """NOTICE_CATCH_UP_DAYS (7 by default) can be changed per municipality (ELEV-89)."""
+    from api.config import settings
+
+    monkeypatch.setattr(settings, "notice_catch_up_days", days)
+    inspection = failure(db, inspector, "01.05.0309", deadline=date(2026, 12, 23))  # 5 days ago
+
+    followup.create_followups(db, TODAY, NOW)
+
+    assert bool(notices_of(db, inspection)) is told

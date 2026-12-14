@@ -27,9 +27,9 @@ const sortable = {
 };
 const statusKeys = Object.keys(requestStatusLabels);
 const listOptions = { allowed: { ...sortable, status: statusKeys } };
-// A empresa de manutenção só trata os por agendar; os agendados aparecem nas visitas.
-const maintenanceOptions = { fixed: { status: 'awaiting_scheduling' }, allowed: sortable };
-// O gestor acompanha os pedidos em aberto: os concluídos ficam no histórico de cada elevador.
+// A empresa de manutenção não tem o filtro do estado: um endereço com ele não filtra às escondidas.
+const maintenanceOptions = { fixed: { open: 'true' }, allowed: { ...sortable, status: [] } };
+// A empresa de manutenção e o gestor acompanham os pedidos em aberto: os concluídos ficam no histórico de cada elevador.
 const managerOptions = { ...listOptions, fixed: { open: 'true' } };
 const deadlineOptions = { inUrl: false, fixed: { status: 'due_soon' }, size: 5 };
 const visitOptions = { inUrl: false, fixed: { status: 'scheduled' }, size: 5 };
@@ -84,9 +84,7 @@ export function InspectionsPage() {
   return (
     <>
       <Heading
-        title={
-          maintenance ? 'Inspeções' : assigned ? 'Inspeções atribuídas' : 'Pedidos de inspeção'
-        }
+        title={assigned ? 'Inspeções atribuídas' : 'Pedidos de inspeção'}
         description={
           maintenance
             ? 'Prazos, visitas agendadas e estado dos pedidos.'
@@ -204,7 +202,6 @@ export function InspectionsPage() {
           <RequestTable
             items={list.items}
             assigned={assigned}
-            open={maintenance}
             sort={{
               sort: typeof list.params.sort === 'string' ? list.params.sort : undefined,
               dir: typeof list.params.dir === 'string' ? list.params.dir : undefined,

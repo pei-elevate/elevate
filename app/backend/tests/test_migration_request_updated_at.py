@@ -15,7 +15,7 @@ from api.accounts.models import InspectionCompany, MaintenanceCompany, Owner
 from api.elevators.models import Elevator
 from tests.conftest import ALEMBIC_INI
 
-BEFORE = "a7c3e5f9b1d2"
+BEFORE = "a8d4f0b2c3e6"
 
 
 @pytest.fixture

@@ -127,7 +127,18 @@ def test_lists_the_pending_registrations_with_their_details(
     assert registration["registration_status"] == "pending_approval"
     assert registration["owner"]["nif"] == "900000001"
     assert registration["maintenance_company"]["name"] == "Elevar, Lda."
-    assert registration["permit"]["permit_number"] == "118/2026"
+    assert (registration["postal_code"], registration["parish"]) == (
+        "3810-000",
+        "Glória e Vera Cruz",
+    )
+    assert registration["service_date"] == "2026-10-01"
+    assert registration["permit"] == {
+        "id": pending.permit_id,
+        "permit_number": "118/2026",
+        "permit_date": "2026-10-07",
+        "address": "Rua do Gravito 18",
+        "num_elevators": 1,
+    }
 
 
 def test_filters_by_status(client: TestClient, db: Session, owner: Owner, pending: Elevator):
@@ -168,11 +179,15 @@ def test_approval_gives_the_next_internal_reference(
     )
 
     assert response.status_code == 200
+    db.rollback()  # only what the endpoint committed is left
     body = response.json()
     assert body["registration_status"] == "approved"
     assert body["internal_reference"] == "01.05.0286"
     db.refresh(counter)
     assert counter.last_number == 286
+    db.refresh(pending)
+    assert pending.registration_status == RegistrationStatus.APPROVED
+    assert pending.internal_reference == "01.05.0286"
 
 
 def test_approvals_never_repeat_a_reference(
@@ -242,7 +257,7 @@ def test_approval_clears_the_reason_of_an_earlier_rejection(
 # Rejection
 
 
-def test_rejection_keeps_the_reason(client: TestClient, pending: Elevator):
+def test_rejection_keeps_the_reason(client: TestClient, db: Session, pending: Elevator):
     response = client.post(
         f"/api/registrations/{pending.id}/reject",
         headers=MANAGER,
@@ -250,6 +265,10 @@ def test_rejection_keeps_the_reason(client: TestClient, pending: Elevator):
     )
 
     assert response.status_code == 200
+    db.rollback()  # only what the endpoint committed is left
+    db.refresh(pending)
+    assert pending.registration_status == RegistrationStatus.REJECTED
+    assert pending.rejected_reason == "O NIF não corresponde ao alvará."
     body = response.json()
     assert body["registration_status"] == "rejected"
     assert body["rejected_reason"] == "O NIF não corresponde ao alvará."
@@ -266,16 +285,17 @@ def test_rejection_requires_a_reason(client: TestClient, pending: Elevator, body
 # Only once
 
 
+@pytest.mark.parametrize("status", [RegistrationStatus.APPROVED, RegistrationStatus.REJECTED])
 @pytest.mark.parametrize(
     ("action", "body"), [("approve", {"permit_id": None}), ("reject", {"reason": "Outra"})]
 )
 def test_a_reviewed_registration_cannot_be_reviewed_again(
-    client: TestClient, pending: Elevator, action, body
+    client: TestClient, db: Session, pending: Elevator, action, body, status
 ):
-    url = f"/api/registrations/{pending.id}"
-    client.post(f"{url}/reject", headers=MANAGER, json={"reason": "Morada errada."})
+    pending.registration_status = status
+    db.flush()
 
-    response = client.post(f"{url}/{action}", headers=MANAGER, json=body)
+    response = client.post(f"/api/registrations/{pending.id}/{action}", headers=MANAGER, json=body)
 
     assert response.status_code == 409
 

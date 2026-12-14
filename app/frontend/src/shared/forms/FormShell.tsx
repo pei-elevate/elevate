@@ -31,7 +31,7 @@ export function FormShell({
           {children}
           <div className="form-actions">
             <Button onClick={onCancel}>Cancelar</Button>
-            <Button type="submit" className="primary" disabled={form.saving}>
+            <Button type="submit" variant="primary" disabled={form.saving}>
               {form.saving ? 'A guardar…' : submitLabel}
             </Button>
           </div>
