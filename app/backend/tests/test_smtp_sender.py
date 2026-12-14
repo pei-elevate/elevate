@@ -25,6 +25,7 @@ class FakeSmtpServer(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), FakeSmtpHandler)
         self.refused: set[str] = set()
         self.offers_auth = False
+        self.drops_at: str | None = None  # Recipient at which the connection is lost
         self.connections = 0
         self.messages: list[tuple[str, str, bytes]] = []  # Sender, recipient, content
 
@@ -65,6 +66,8 @@ class FakeSmtpHandler(socketserver.StreamRequestHandler):
                 self.reply("250 ok")
             elif command.startswith("RCPT TO:"):
                 recipient = line.decode()[8:].strip("<> ")
+                if recipient == self.smtp.drops_at:
+                    return
                 self.reply("550 no such mailbox" if recipient in self.smtp.refused else "250 ok")
             elif command == "DATA":
                 in_data = True
@@ -134,6 +137,18 @@ def test_a_refused_recipient_fails_only_that_mail(smtp_server):
     assert "550" in (errors[1] or "")
     assert errors[2] is None
     assert [r for _, r, _ in smtp_server.messages] == ["a@ex.pt", "c@ex.pt"]
+
+
+def test_a_connection_lost_midway_keeps_the_mails_already_sent(smtp_server):
+    smtp_server.drops_at = "b@ex.pt"
+    mails = [Mail(to, "Assunto", "Corpo") for to in ("a@ex.pt", "b@ex.pt", "c@ex.pt")]
+
+    errors = sender_for(smtp_server).send(mails)
+
+    # The first was delivered: reporting it as failed would send it again.
+    assert errors[0] is None
+    assert len(errors) == 3
+    assert all("SMTPServerDisconnected" in (error or "") for error in errors[1:])
 
 
 def test_a_mail_that_cannot_be_written_fails_only_that_mail(smtp_server):
